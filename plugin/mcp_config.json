@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "antigravity-computer-use": {
+      "command": "node",
+      "args": ["${PLUGIN_ROOT}/server/mcp-server.mjs"],
+      "env": {
+        "AGY_CUA_HELPER_PATH": "${PLUGIN_ROOT}/bin/agy-computer-use.exe",
+        "AGY_CUA_DATA_DIR": "${PLUGIN_DATA}"
+      }
+    }
+  }
+}

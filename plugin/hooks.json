@@ -1,0 +1,11 @@
+{
+  "antigravity-cua-cleanup": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "node server/stop-hook.mjs",
+        "timeout": 5
+      }
+    ]
+  }
+}
