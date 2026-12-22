@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Threading;
@@ -19,19 +20,13 @@ namespace AgyComputerUse
         private Thread _uiThread;
         private Dispatcher _dispatcher;
         private Window _window;
+        private FloatingDockWindow _dock;
         private Canvas _cursorCanvas;
         private Canvas _cursorGroup;
         private Ellipse _rippleRing;
         private ScaleTransform _rippleScale;
         private System.Windows.Shapes.Path _cursorPointer;
         private Border _borderFrame;
-        private Border _statusPill;
-        private Border _pillIconWrap;
-        private Ellipse _liveDot;
-        private Border _pillDivider;
-        private Border _escChip;
-        private TextBlock _escText;
-        private TextBlock _statusText;
         private IntPtr _hwnd = IntPtr.Zero;
         private int _virtualLeft;
         private int _virtualTop;
@@ -43,7 +38,16 @@ namespace AgyComputerUse
         private volatile bool _disposed = false;
 
         public IntPtr Hwnd { get { return _hwnd; } }
+        public IntPtr DockHwnd { get { return _dock != null ? _dock.Hwnd : IntPtr.Zero; } }
         public Dispatcher UiDispatcher { get { return _dispatcher; } }
+
+        public bool IsOwnWindow(IntPtr rootHwnd)
+        {
+            if (rootHwnd == IntPtr.Zero) return false;
+            if (rootHwnd == _hwnd) return true;
+            if (_dock != null && rootHwnd == _dock.Hwnd) return true;
+            return false;
+        }
 
         public OverlayController()
         {
@@ -54,6 +58,9 @@ namespace AgyComputerUse
                 {
                     _dispatcher = Dispatcher.CurrentDispatcher;
                     BuildOverlayWindow();
+                    _dock = new FloatingDockWindow(
+                        delegate { InputMonitor.TriggerUserStop(); },
+                        delegate(bool enabled) { InputMonitor.SetMouseYieldEnabled(enabled); });
                 }
                 catch { }
                 finally
@@ -113,7 +120,7 @@ namespace AgyComputerUse
             Grid root = new Grid();
             root.IsHitTestVisible = false;
 
-            // 1. Expressive Material You rounded screen frame with soft tonal breathing glow
+            // Material You rounded screen frame with soft tonal breathing glow
             _borderFrame = new Border();
             _borderFrame.BorderThickness = new Thickness(5);
             _borderFrame.CornerRadius = new CornerRadius(28);
@@ -121,79 +128,7 @@ namespace AgyComputerUse
             _borderFrame.Opacity = 0.82;
             root.Children.Add(_borderFrame);
 
-            // 2. Top-center Material You full-pill status capsule
-            _statusPill = new Border();
-            _statusPill.HorizontalAlignment = HorizontalAlignment.Center;
-            _statusPill.VerticalAlignment = VerticalAlignment.Top;
-            _statusPill.Margin = new Thickness(0, 20, 0, 0);
-            _statusPill.CornerRadius = new CornerRadius(26);
-            _statusPill.Padding = new Thickness(8, 7, 10, 7);
-            _statusPill.BorderThickness = new Thickness(1);
-
-            StackPanel pillRow = new StackPanel();
-            pillRow.Orientation = Orientation.Horizontal;
-            pillRow.VerticalAlignment = VerticalAlignment.Center;
-
-            _pillIconWrap = new Border();
-            _pillIconWrap.Width = 30;
-            _pillIconWrap.Height = 30;
-            _pillIconWrap.CornerRadius = new CornerRadius(15);
-            _pillIconWrap.Margin = new Thickness(0, 0, 9, 0);
-            _pillIconWrap.VerticalAlignment = VerticalAlignment.Center;
-
-            BitmapImage agyIcon = LoadEmbeddedAntigravityIcon();
-            if (agyIcon != null)
-            {
-                Image iconImg = new Image();
-                iconImg.Source = agyIcon;
-                iconImg.Width = 20;
-                iconImg.Height = 20;
-                iconImg.HorizontalAlignment = HorizontalAlignment.Center;
-                iconImg.VerticalAlignment = VerticalAlignment.Center;
-                RenderOptions.SetBitmapScalingMode(iconImg, BitmapScalingMode.HighQuality);
-                _pillIconWrap.Child = iconImg;
-            }
-            pillRow.Children.Add(_pillIconWrap);
-
-            _liveDot = new Ellipse();
-            _liveDot.Width = 8;
-            _liveDot.Height = 8;
-            _liveDot.Margin = new Thickness(0, 0, 8, 0);
-            _liveDot.VerticalAlignment = VerticalAlignment.Center;
-            pillRow.Children.Add(_liveDot);
-
-            _statusText = new TextBlock();
-            _statusText.Text = "Antigravity is using your computer";
-            _statusText.FontFamily = new FontFamily("Segoe UI");
-            _statusText.FontSize = 13;
-            _statusText.FontWeight = FontWeights.SemiBold;
-            _statusText.VerticalAlignment = VerticalAlignment.Center;
-            pillRow.Children.Add(_statusText);
-
-            _pillDivider = new Border();
-            _pillDivider.Width = 1;
-            _pillDivider.Height = 14;
-            _pillDivider.Margin = new Thickness(12, 0, 10, 0);
-            _pillDivider.VerticalAlignment = VerticalAlignment.Center;
-            pillRow.Children.Add(_pillDivider);
-
-            _escChip = new Border();
-            _escChip.CornerRadius = new CornerRadius(14);
-            _escChip.Padding = new Thickness(11, 4, 11, 4);
-            _escChip.VerticalAlignment = VerticalAlignment.Center;
-
-            _escText = new TextBlock();
-            _escText.Text = "Esc · Cancel";
-            _escText.FontFamily = new FontFamily("Segoe UI");
-            _escText.FontSize = 11.5;
-            _escText.FontWeight = FontWeights.SemiBold;
-            _escChip.Child = _escText;
-            pillRow.Children.Add(_escChip);
-
-            _statusPill.Child = pillRow;
-            root.Children.Add(_statusPill);
-
-            // 3. Animated Material You rounded cursor + expanding tonal ripple
+            // Animated Material You rounded cursor + expanding tonal ripple
             _cursorCanvas = new Canvas();
             _cursorCanvas.IsHitTestVisible = false;
 
@@ -232,13 +167,7 @@ namespace AgyComputerUse
             breath.EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut };
             _borderFrame.BeginAnimation(UIElement.OpacityProperty, breath);
 
-            DoubleAnimation dotPulse = new DoubleAnimation(0.45, 1.0, new Duration(TimeSpan.FromSeconds(0.95)));
-            dotPulse.AutoReverse = true;
-            dotPulse.RepeatBehavior = RepeatBehavior.Forever;
-            dotPulse.EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut };
-            _liveDot.BeginAnimation(UIElement.OpacityProperty, dotPulse);
-
-            w.SourceInitialized += delegate(object sender, EventArgs e)
+            w.SourceInitialized += delegate
             {
                 WindowInteropHelper helper = new WindowInteropHelper(w);
                 _hwnd = helper.Handle;
@@ -284,24 +213,6 @@ namespace AgyComputerUse
                 Opacity = p.IsLight ? 0.45 : 0.62
             };
 
-            Color pillBg = Color.FromArgb(p.IsLight ? (byte)242 : (byte)238, p.SurfaceHigh.R, p.SurfaceHigh.G, p.SurfaceHigh.B);
-            _statusPill.Background = new SolidColorBrush(pillBg);
-            _statusPill.BorderBrush = p.Brush(p.OutlineVariant);
-            _statusPill.Effect = new DropShadowEffect
-            {
-                Color = p.ShadowColor,
-                BlurRadius = 24,
-                ShadowDepth = 6,
-                Opacity = p.ShadowOpacity
-            };
-
-            _pillIconWrap.Background = p.Brush(p.PrimaryContainer);
-            _liveDot.Fill = p.Brush(p.Primary);
-            _statusText.Foreground = p.Brush(p.OnSurface);
-            _pillDivider.Background = p.Brush(p.OutlineVariant);
-            _escChip.Background = p.Brush(p.SecondaryContainer);
-            _escText.Foreground = p.Brush(p.OnSecondaryContainer);
-
             _rippleRing.Stroke = p.Brush(p.Primary);
             _rippleRing.Fill = new SolidColorBrush(Color.FromArgb(64, p.Primary.R, p.Primary.G, p.Primary.B));
 
@@ -322,16 +233,8 @@ namespace AgyComputerUse
             _dispatcher.BeginInvoke(new Action(delegate()
             {
                 if (_window == null) return;
-                ApplyPalette(MaterialTheme.LoadCurrent());
-
-                if (!string.IsNullOrEmpty(statusLabel))
-                {
-                    _statusText.Text = statusLabel;
-                }
-                else
-                {
-                    _statusText.Text = "Antigravity is using your computer";
-                }
+                MaterialPalette palette = MaterialTheme.LoadCurrent();
+                ApplyPalette(palette);
 
                 Win32Native.POINT pt;
                 Win32Native.GetCursorPos(out pt);
@@ -360,6 +263,68 @@ namespace AgyComputerUse
                             Win32Native.SWP_NOMOVE | Win32Native.SWP_NOSIZE | Win32Native.SWP_NOACTIVATE);
                     }
                 }
+
+                if (_dock != null)
+                {
+                    _dock.ShowActive(statusLabel, palette);
+                }
+            }));
+        }
+
+        public void ShowDockOnly(string statusLabel)
+        {
+            if (_disposed || _dispatcher == null) return;
+            _dispatcher.BeginInvoke(new Action(delegate()
+            {
+                if (_dock != null)
+                {
+                    _dock.ShowActive(statusLabel, MaterialTheme.LoadCurrent());
+                }
+            }));
+        }
+
+        public void RecordAction(string actionSummary)
+        {
+            if (_disposed || _dispatcher == null || string.IsNullOrEmpty(actionSummary)) return;
+            _dispatcher.BeginInvoke(new Action(delegate()
+            {
+                if (_dock != null) _dock.RecordAction(actionSummary);
+            }));
+        }
+
+        public void NotifyUserPaused(string reason)
+        {
+            if (_disposed || _dispatcher == null) return;
+            _dispatcher.BeginInvoke(new Action(delegate()
+            {
+                if (_dock != null) _dock.ShowPausedWarning(reason);
+            }));
+        }
+
+        public void RefreshMouseYieldUi()
+        {
+            if (_disposed || _dispatcher == null) return;
+            _dispatcher.BeginInvoke(new Action(delegate()
+            {
+                if (_dock != null) _dock.RefreshYieldBadge();
+            }));
+        }
+
+        public void EndTurnToIdle()
+        {
+            if (_disposed || _dispatcher == null) return;
+            _dispatcher.BeginInvoke(new Action(delegate()
+            {
+                if (_window != null)
+                {
+                    _visible = false;
+                    _cursorGroup.Visibility = Visibility.Hidden;
+                    _window.Hide();
+                }
+                if (_dock != null)
+                {
+                    _dock.EnterIdleHold();
+                }
             }));
         }
 
@@ -368,10 +333,187 @@ namespace AgyComputerUse
             if (_disposed || _dispatcher == null) return;
             _dispatcher.BeginInvoke(new Action(delegate()
             {
-                if (_window == null) return;
-                _visible = false;
-                _cursorGroup.Visibility = Visibility.Hidden;
-                _window.Hide();
+                if (_window != null)
+                {
+                    _visible = false;
+                    _cursorGroup.Visibility = Visibility.Hidden;
+                    _window.Hide();
+                }
+                if (_dock != null)
+                {
+                    _dock.HideImmediate();
+                }
+            }));
+        }
+
+        public void SetDockMode(string mode)
+        {
+            if (_disposed || _dispatcher == null) return;
+            ManualResetEventSlim done = new ManualResetEventSlim(false);
+            _dispatcher.BeginInvoke(new Action(delegate()
+            {
+                try
+                {
+                    if (_dock != null) _dock.SetMode(mode);
+                }
+                finally
+                {
+                    done.Set();
+                }
+            }));
+            done.Wait(1500);
+        }
+
+        public void PrepareBeforeCapture()
+        {
+            if (_disposed || _dispatcher == null) return;
+            ManualResetEventSlim done = new ManualResetEventSlim(false);
+            _dispatcher.BeginInvoke(new Action(delegate()
+            {
+                try
+                {
+                    if (_hwnd != IntPtr.Zero)
+                    {
+                        Win32Native.SetWindowDisplayAffinity(_hwnd, Win32Native.WDA_EXCLUDEFROMCAPTURE);
+                    }
+                    if (_dock != null)
+                    {
+                        _dock.EnsureExcludedBeforeCapture();
+                    }
+                }
+                finally
+                {
+                    done.Set();
+                }
+            }));
+            done.Wait(800);
+        }
+
+        public void RestoreAfterCapture()
+        {
+            if (_disposed || _dispatcher == null) return;
+            _dispatcher.BeginInvoke(new Action(delegate()
+            {
+                bool ovRepinned;
+                if (_visible && _hwnd != IntPtr.Zero)
+                {
+                    Win32Native.EnsureTopmostAndExcluded(_hwnd, DockHwnd, out ovRepinned);
+                }
+                if (_dock != null)
+                {
+                    _dock.RepinIfNeeded(_hwnd);
+                }
+            }));
+        }
+
+        public Dictionary<string, object> RepinDock()
+        {
+            Dictionary<string, object> result = new Dictionary<string, object>();
+            if (_disposed || _dispatcher == null)
+            {
+                result["repinned"] = false;
+                result["excludedFromCapture"] = false;
+                result["dockVisible"] = false;
+                result["dockMode"] = "hidden";
+                result["repinCount"] = 0;
+                return result;
+            }
+
+            ManualResetEventSlim done = new ManualResetEventSlim(false);
+            _dispatcher.BeginInvoke(new Action(delegate()
+            {
+                try
+                {
+                    bool repinned = false;
+                    bool excluded = false;
+                    bool visible = false;
+                    string mode = "hidden";
+                    int count = 0;
+                    if (_dock != null)
+                    {
+                        repinned = _dock.RepinIfNeeded(_hwnd);
+                        excluded = _dock.IsExcludedFromCapture();
+                        visible = _dock.IsVisible;
+                        mode = _dock.Mode;
+                        count = _dock.RepinCount;
+                    }
+                    result["repinned"] = repinned;
+                    result["excludedFromCapture"] = excluded;
+                    result["dockVisible"] = visible;
+                    result["dockMode"] = mode;
+                    result["repinCount"] = count;
+                }
+                finally
+                {
+                    done.Set();
+                }
+            }));
+            done.Wait(1500);
+            return result;
+        }
+
+        public Dictionary<string, object> GetDockDiagnostics()
+        {
+            Dictionary<string, object> result = new Dictionary<string, object>();
+            if (_disposed || _dispatcher == null)
+            {
+                result["dockVisible"] = false;
+                result["dockMode"] = "hidden";
+                result["dockExcludedFromCapture"] = false;
+                result["dockRepinCount"] = 0;
+                return result;
+            }
+
+            ManualResetEventSlim done = new ManualResetEventSlim(false);
+            _dispatcher.BeginInvoke(new Action(delegate()
+            {
+                try
+                {
+                    result["dockVisible"] = _dock != null && _dock.IsVisible;
+                    result["dockMode"] = _dock != null ? _dock.Mode : "hidden";
+                    result["dockExcludedFromCapture"] = _dock != null && _dock.IsExcludedFromCapture();
+                    result["dockRepinCount"] = _dock != null ? _dock.RepinCount : 0;
+                }
+                finally
+                {
+                    done.Set();
+                }
+            }));
+            done.Wait(1500);
+            return result;
+        }
+
+        public bool BeginDockPassThroughIfCovering(int screenX, int screenY)
+        {
+            if (_disposed || _dispatcher == null || _dock == null) return false;
+            bool activated = false;
+            ManualResetEventSlim done = new ManualResetEventSlim(false);
+            _dispatcher.BeginInvoke(new Action(delegate()
+            {
+                try
+                {
+                    if (_dock != null && _dock.ContainsPhysicalPoint(screenX, screenY))
+                    {
+                        _dock.SetPassThrough(true);
+                        activated = true;
+                    }
+                }
+                finally
+                {
+                    done.Set();
+                }
+            }));
+            done.Wait(500);
+            if (activated) Thread.Sleep(15);
+            return activated;
+        }
+
+        public void EndDockPassThrough()
+        {
+            if (_disposed || _dispatcher == null || _dock == null) return;
+            _dispatcher.BeginInvoke(new Action(delegate()
+            {
+                if (_dock != null) _dock.SetPassThrough(false);
             }));
         }
 
@@ -463,6 +605,7 @@ namespace AgyComputerUse
                 {
                     _dispatcher.Invoke(new Action(delegate()
                     {
+                        if (_dock != null) _dock.Close();
                         if (_window != null) _window.Close();
                     }));
                     _dispatcher.InvokeShutdown();

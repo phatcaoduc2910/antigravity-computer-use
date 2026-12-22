@@ -172,13 +172,18 @@ async function run() {
   let client = null;
 
   try {
-    // 1. Test overlay visual self-test (--test-overlay 500)
-    execFileSync(helperExe, ["--test-overlay", "300"], {
+    // 1. Test overlay + floating mini-dock visual self-tests
+    execFileSync(helperExe, ["--test-overlay", "400"], {
       stdio: "pipe",
       timeout: 10000,
       windowsHide: true,
     });
-    console.log("[PASS] Native WPF overlay + embedded Antigravity icon self-test");
+    execFileSync(helperExe, ["--test-dock", "500"], {
+      stdio: "pipe",
+      timeout: 10000,
+      windowsHide: true,
+    });
+    console.log("[PASS] Native WPF overlay + Material You floating mini-dock self-tests");
 
     // 2. Test Stop hook script JSON output
     const hookOut = execFileSync(process.execPath, [stopHookScript], {
@@ -271,10 +276,15 @@ async function run() {
     assert.ok(!policyRes.isError, policyRes.content?.[0]?.text);
     const policyData = JSON.parse(policyRes.content[0].text);
     assert.equal(policyData.info.name, "agy-computer-use");
+    assert.equal(policyData.info.version, "1.1.0");
+    assert.ok(policyData.info.capabilities.includes("floating_mini_dock"));
+    assert.ok(policyData.info.capabilities.includes("dock_repin"));
+    assert.ok(policyData.info.capabilities.includes("mouse_yield"));
+    assert.equal(policyData.diag.mouseYieldEnabled, true);
     assert.match(policyData.blocks["cmd.exe"], /product policy blocks/i);
     assert.match(policyData.blocks["powershell.exe"], /product policy blocks/i);
     assert.match(policyData.blocks["Antigravity"], /product policy blocks/i);
-    console.log("[PASS] Native helper RPC + product policy blocks (cmd, powershell, Antigravity)");
+    console.log("[PASS] Native helper RPC v1.1.0 + product policy blocks (cmd, powershell, Antigravity)");
 
     // 6. Live GUI test window E2E (list_windows, UIA tree, occluded capture, setValue, click_element, Win key block)
     const testExe = compileTestWindowApp(tmpDir);
@@ -318,12 +328,30 @@ async function run() {
             winKeyError = e.message;
           }
 
+          // Verify floating mini-dock controls, capture exclusion, repin, and mouse-yield toggle
+          const expandedDiag = await cua.setDockMode("expanded");
+          const repinRes = await cua.repinDock();
+          const compactDiag = await cua.setDockMode("compact");
+          const yieldOff = await cua.setMouseYield(false);
+          const yieldOn = await cua.setMouseYield(true);
+          const deskShot = await cua.desktop.getScreenshot();
+          const finalDiag = await sky.diagnostic_state();
+
           nodeRepl.write(JSON.stringify({
             windowId: target.id,
             screenshotWidth: obs.screenshot?.width,
             screenshotHeight: obs.screenshot?.height,
             appliedOk: after.includes("APPLIED: Hello Antigravity"),
             winKeyError,
+            expandedMode: expandedDiag.dockMode,
+            compactMode: compactDiag.dockMode,
+            repinExcluded: repinRes.excludedFromCapture,
+            repinVisible: repinRes.dockVisible,
+            yieldOff: yieldOff.mouseYieldEnabled,
+            yieldOn: yieldOn.mouseYieldEnabled,
+            deskShotOk: Boolean(deskShot && deskShot.width > 100 && deskShot.height > 100),
+            finalDockExcluded: finalDiag.dockExcludedFromCapture,
+            finalDockVisible: finalDiag.dockVisible,
           }));
         `,
       },
@@ -337,8 +365,17 @@ async function run() {
     assert.ok(guiData.screenshotWidth > 100 && guiData.screenshotHeight > 100);
     assert.equal(guiData.appliedOk, true, "Expected button click to update label with setValue text");
     assert.match(guiData.winKeyError, /product policy blocks/i);
+    assert.equal(guiData.expandedMode, "expanded");
+    assert.equal(guiData.compactMode, "compact");
+    assert.equal(guiData.repinExcluded, true, "Expected floating mini-dock WDA_EXCLUDEFROMCAPTURE");
+    assert.equal(guiData.repinVisible, true);
+    assert.equal(guiData.yieldOff, false);
+    assert.equal(guiData.yieldOn, true);
+    assert.equal(guiData.deskShotOk, true);
+    assert.equal(guiData.finalDockExcluded, true);
+    assert.equal(guiData.finalDockVisible, true);
     console.log(
-      `[PASS] Live GUI E2E (UIA tree, JPEG capture ${guiData.screenshotWidth}x${guiData.screenshotHeight}, setValue, click_element, Win+r blocked)`,
+      `[PASS] Live GUI E2E + Floating Mini-Dock (WDA_EXCLUDEFROMCAPTURE, expand/compact, repin, mouse-yield, JPEG ${guiData.screenshotWidth}x${guiData.screenshotHeight})`,
     );
 
     // 7. Persistence across cells + js_reset + turn_ended

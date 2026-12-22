@@ -43,5 +43,5 @@ Read these files relative to this skill directory when you need detailed rules o
 
 - Do not automate terminals, password managers, antivirus/EDR tools, elevated admin windows, UAC prompts, lock screens, `Win`/`Meta` shortcuts, or Antigravity itself.
 - If a native approval dialog appears, wait for the user's decision. If denied, stop and ask the user how to proceed.
-- If the user presses physical `Esc` or intervenes with the mouse/keyboard, respect the stop signal and do not fight the user for control.
+- If the user presses physical `Esc`, clicks **Stop** on the floating mini-dock, or moves the physical mouse (`person_moved_the_pointer`) / types, respect the stop or pause signal immediately and re-observe (`getAXState` / `getScreenshot`) before resuming.
 - Ask for explicit user confirmation before sending messages/emails, posting publicly, submitting payments, deleting data, or changing account/security settings.

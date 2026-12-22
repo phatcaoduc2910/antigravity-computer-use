@@ -33,6 +33,11 @@ Two frozen global APIs are preloaded in every `js` REPL cell: `cua` (high-level 
 - `await app.performSecondaryAction(elementIndex, action)` -> supports `"toggle"`, `"expand"`, `"collapse"`, `"select"`, `"focus"`, `"scroll down"`, `"scroll up"`, `"scroll left"`, `"scroll right"`.
 - `await app.activate()` -> restores and foregrounds the window.
 
+### Floating Mini-Dock & Mouse Yield
+- `await cua.setDockMode("compact" | "expanded" | "hidden")` -> switches the floating Material You status/control dock between compact strip (`356x76`), expanded live action drawer (`356x236`), or hidden.
+- `await cua.repinDock()` -> verifies `WDA_EXCLUDEFROMCAPTURE` and repins the floating mini-dock topmost if another unpinned window slipped above it.
+- `await cua.setMouseYield(true | false)` -> enables or disables automatic pause when physical user mouse movement is detected (`person_moved_the_pointer`).
+
 ### Full Desktop (`cua.desktop`)
 - `await cua.desktop.getScreenshot()`
 - `await cua.desktop.click({ x, y, mouse_button = "left", click_count = 1 })`
@@ -63,4 +68,7 @@ Two frozen global APIs are preloaded in every `js` REPL cell: `cua` (high-level 
 - `await sky.diagnostic_state()`
 - `await sky.list_approvals()`
 - `await sky.revoke_approval({ app })`
+- `await sky.set_dock_mode({ mode: "compact" | "expanded" | "hidden" })`
+- `await sky.repin_dock()`
+- `await sky.set_mouse_yield({ enabled: true | false })`
 - `const drag = sky.drag_handle(); await drag.start({ x, y }); await drag.move_to({ x, y }); await drag.end();`

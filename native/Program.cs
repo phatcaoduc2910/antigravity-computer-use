@@ -29,17 +29,52 @@ namespace AgyComputerUse
                 return 0;
             }
 
-            // Visual test mode: preview the overlay + Antigravity icon pill briefly
+            // Visual test mode: preview overlay + interactive floating mini-dock briefly
             if (args.Length > 0 && string.Equals(args[0], "--test-overlay", StringComparison.OrdinalIgnoreCase))
             {
-                int ms = 2500;
+                int ms = 3200;
                 if (args.Length > 1) int.TryParse(args[1], out ms);
+                int clamped = Math.Max(300, Math.Min(15000, ms));
                 using (OverlayController ov = new OverlayController())
                 {
-                    ov.Show("Antigravity is using your computer");
+                    ov.Show("Antigravity · Notepad");
+                    ov.RecordAction("get_window_state · UIA tree + screenshot");
                     ov.AnimateCursorTo(500, 380, true);
-                    Thread.Sleep(Math.Max(300, Math.Min(10000, ms)));
+                    if (clamped >= 1200)
+                    {
+                        Thread.Sleep(clamped / 3);
+                        ov.RecordAction("set_value [8] · Hello Antigravity");
+                        ov.SetDockMode("expanded");
+                        Thread.Sleep(clamped / 3);
+                        ov.RecordAction("click [12] · Apply Now");
+                        Thread.Sleep(clamped / 3);
+                    }
+                    else
+                    {
+                        Thread.Sleep(clamped);
+                    }
                     ov.Hide();
+                }
+                return 0;
+            }
+
+            // Visual test mode: preview interactive Material You floating mini-dock standalone
+            if (args.Length > 0 && string.Equals(args[0], "--test-dock", StringComparison.OrdinalIgnoreCase))
+            {
+                int ms = 6000;
+                if (args.Length > 1) int.TryParse(args[1], out ms);
+                int clamped = Math.Max(400, Math.Min(30000, ms));
+                using (OverlayController ov = new OverlayController())
+                {
+                    InputMonitor.Start(delegate { try { ov.Hide(); } catch { } }, delegate(string r) { ov.NotifyUserPaused(r); });
+                    ov.ShowDockOnly("Antigravity · Notepad");
+                    ov.RecordAction("get_window_state · UIA ready");
+                    Thread.Sleep(Math.Min(1200, clamped / 3));
+                    ov.RecordAction("set_value [8] · Draft updated");
+                    ov.SetDockMode("expanded");
+                    Thread.Sleep(Math.Max(200, clamped - Math.Min(1200, clamped / 3)));
+                    ov.Hide();
+                    InputMonitor.Stop();
                 }
                 return 0;
             }
@@ -76,10 +111,15 @@ namespace AgyComputerUse
 
             _overlay = new OverlayController();
 
-            InputMonitor.Start(delegate()
-            {
-                try { _overlay.Hide(); } catch { }
-            });
+            InputMonitor.Start(
+                delegate()
+                {
+                    try { _overlay.Hide(); } catch { }
+                },
+                delegate(string reason)
+                {
+                    try { if (_overlay != null) _overlay.NotifyUserPaused(reason); } catch { }
+                });
 
             StartTurnEndedWatcher();
             if (parentPid > 0)
@@ -255,10 +295,20 @@ namespace AgyComputerUse
             {
                 Dictionary<string, object> info = new Dictionary<string, object>();
                 info["name"] = "agy-computer-use";
-                info["version"] = "1.0.0";
+                info["version"] = "1.1.0";
                 info["platform"] = "windows";
                 info["pid"] = Process.GetCurrentProcess().Id;
-                info["capabilities"] = new string[] { "window2", "full_desktop_v1", "uia_cached", "overlay_wda", "physical_escape_hook" };
+                info["capabilities"] = new string[]
+                {
+                    "window2",
+                    "full_desktop_v1",
+                    "uia_cached",
+                    "overlay_wda",
+                    "floating_mini_dock",
+                    "dock_repin",
+                    "mouse_yield",
+                    "physical_escape_hook"
+                };
                 return info;
             }
 
@@ -266,8 +316,33 @@ namespace AgyComputerUse
             {
                 InputMonitor.ResetForNewTurn();
                 _activeDragId = null;
-                if (_overlay != null) _overlay.Hide();
+                if (_overlay != null) _overlay.EndTurnToIdle();
                 return null;
+            }
+
+            if (method == "set_dock_mode")
+            {
+                string mode = JsonCodec.GetString(p, "mode", "compact");
+                if (_overlay != null)
+                {
+                    _overlay.SetDockMode(mode);
+                    return _overlay.GetDockDiagnostics();
+                }
+                return new Dictionary<string, object> { { "dockMode", "hidden" } };
+            }
+
+            if (method == "repin_dock")
+            {
+                if (_overlay != null) return _overlay.RepinDock();
+                return new Dictionary<string, object> { { "repinned", false }, { "excludedFromCapture", false } };
+            }
+
+            if (method == "set_mouse_yield")
+            {
+                bool enabled = JsonCodec.GetBool(p, "enabled", true);
+                InputMonitor.SetMouseYieldEnabled(enabled);
+                if (_overlay != null) _overlay.RefreshMouseYieldUi();
+                return new Dictionary<string, object> { { "mouseYieldEnabled", InputMonitor.IsMouseYieldEnabled } };
             }
 
             if (method == "close")
@@ -322,7 +397,17 @@ namespace AgyComputerUse
                 diag["captureCachedSessionCount"] = CaptureEngine.GetCachedCount();
                 diag["escapeInterrupted"] = InputMonitor.IsEscapeInterrupted;
                 diag["userIntervened"] = InputMonitor.IsUserIntervened;
+                diag["userIntervenedReason"] = InputMonitor.UserIntervenedReason;
+                diag["mouseYieldEnabled"] = InputMonitor.IsMouseYieldEnabled;
                 diag["inputDesktop"] = Win32Native.GetInputDesktopName();
+                if (_overlay != null)
+                {
+                    Dictionary<string, object> dockDiag = _overlay.GetDockDiagnostics();
+                    foreach (KeyValuePair<string, object> kv in dockDiag)
+                    {
+                        diag[kv.Key] = kv.Value;
+                    }
+                }
                 return diag;
             }
 
@@ -336,7 +421,7 @@ namespace AgyComputerUse
             if (method == "activate_window")
             {
                 WindowRecord w = ResolveApprovedWindow(p, meta);
-                EngageOverlay(w.DisplayName);
+                EngageOverlay(w.DisplayName, "activate_window · " + w.DisplayName);
                 AppCatalog.ActivateWindow(w.Hwnd);
                 return null;
             }
@@ -351,14 +436,25 @@ namespace AgyComputerUse
                     throw new ArgumentException("get_window_state must request include_text, include_screenshot, or both");
                 }
 
-                EngageOverlay(w.DisplayName);
+                string obsDetail = (includeText && includeScreenshot)
+                    ? "inspect UIA + screenshot"
+                    : (includeText ? "inspect UIA tree" : "capture screenshot");
+                EngageOverlay(w.DisplayName, obsDetail);
                 InputMonitor.AcknowledgeObservation();
 
                 List<object> shots = new List<object>();
                 if (includeScreenshot)
                 {
-                    ScreenshotEntry se = CaptureEngine.CaptureWindow(w.Hwnd);
-                    shots.Add(CaptureEngine.ToDto(se));
+                    if (_overlay != null) _overlay.PrepareBeforeCapture();
+                    try
+                    {
+                        ScreenshotEntry se = CaptureEngine.CaptureWindow(w.Hwnd);
+                        shots.Add(CaptureEngine.ToDto(se));
+                    }
+                    finally
+                    {
+                        if (_overlay != null) _overlay.RestoreAfterCapture();
+                    }
                 }
 
                 Dictionary<string, object> axObj = null;
@@ -386,7 +482,7 @@ namespace AgyComputerUse
                 int idx = JsonCodec.GetInt(p, "element_index", -1);
                 string btn = JsonCodec.GetString(p, "mouse_button", "left");
                 int count = JsonCodec.GetInt(p, "click_count", 1);
-                EngageOverlay(w.DisplayName);
+                EngageOverlay(w.DisplayName, "click [" + idx + "] (" + btn + ")");
                 AppCatalog.ActivateWindow(w.Hwnd);
                 Thread.Sleep(60);
                 UiaEngine.ClickElement(w.Hwnd, idx, btn, count, _overlay);
@@ -401,7 +497,7 @@ namespace AgyComputerUse
                 string shotId = JsonCodec.GetString(p, "screenshotId", null);
                 string btn = JsonCodec.GetString(p, "mouse_button", "left");
                 int count = JsonCodec.GetInt(p, "click_count", 1);
-                EngageOverlay(w.DisplayName);
+                EngageOverlay(w.DisplayName, "click (" + Math.Round(x) + ", " + Math.Round(y) + ")");
                 AppCatalog.ActivateWindow(w.Hwnd);
                 Thread.Sleep(60);
                 Win32Native.POINT pt = CaptureEngine.MapWindowCoordsToScreen(w.Hwnd, x, y, shotId);
@@ -415,7 +511,7 @@ namespace AgyComputerUse
                 double x = JsonCodec.GetDouble(p, "x", double.NaN);
                 double y = JsonCodec.GetDouble(p, "y", double.NaN);
                 string shotId = JsonCodec.GetString(p, "screenshotId", JsonCodec.GetString(p, "screenshot_id", null));
-                EngageOverlay(w.DisplayName);
+                EngageOverlay(w.DisplayName, "move (" + Math.Round(x) + ", " + Math.Round(y) + ")");
                 Win32Native.POINT pt = CaptureEngine.MapWindowCoordsToScreen(w.Hwnd, x, y, shotId);
                 InputEngine.MoveScreen(pt.X, pt.Y, _overlay);
                 return null;
@@ -429,7 +525,7 @@ namespace AgyComputerUse
                 double tx = JsonCodec.GetDouble(p, "to_x", 0);
                 double ty = JsonCodec.GetDouble(p, "to_y", 0);
                 string shotId = JsonCodec.GetString(p, "screenshotId", null);
-                EngageOverlay(w.DisplayName);
+                EngageOverlay(w.DisplayName, "drag (" + Math.Round(fx) + "," + Math.Round(fy) + ") to (" + Math.Round(tx) + "," + Math.Round(ty) + ")");
                 AppCatalog.ActivateWindow(w.Hwnd);
                 Thread.Sleep(60);
                 Win32Native.POINT fromPt = CaptureEngine.MapWindowCoordsToScreen(w.Hwnd, fx, fy, shotId);
@@ -445,7 +541,7 @@ namespace AgyComputerUse
                 string dir = JsonCodec.GetString(p, "direction", "down").Trim().ToLowerInvariant();
                 int pages = Math.Max(1, JsonCodec.GetInt(p, "pages", 1));
                 string act = dir == "up" ? "scroll up" : (dir == "left" ? "scroll left" : (dir == "right" ? "scroll right" : "scroll down"));
-                EngageOverlay(w.DisplayName);
+                EngageOverlay(w.DisplayName, act + " [" + idx + "]");
                 for (int i = 0; i < pages; i++) UiaEngine.PerformSecondaryAction(w.Hwnd, idx, act);
                 return null;
             }
@@ -458,7 +554,7 @@ namespace AgyComputerUse
                 int sx = JsonCodec.GetInt(p, "scrollX", 0);
                 int sy = JsonCodec.GetInt(p, "scrollY", 0);
                 string shotId = JsonCodec.GetString(p, "screenshotId", null);
-                EngageOverlay(w.DisplayName);
+                EngageOverlay(w.DisplayName, "scroll (" + sx + ", " + sy + ")");
                 AppCatalog.ActivateWindow(w.Hwnd);
                 Thread.Sleep(40);
                 Win32Native.POINT pt = CaptureEngine.MapWindowCoordsToScreen(w.Hwnd, x, y, shotId);
@@ -470,7 +566,7 @@ namespace AgyComputerUse
             {
                 WindowRecord w = ResolveApprovedWindowForInput(p, meta);
                 string text = JsonCodec.GetString(p, "text", "");
-                EngageOverlay(w.DisplayName);
+                EngageOverlay(w.DisplayName, "type_text (" + text.Length + " chars)");
                 AppCatalog.ActivateWindow(w.Hwnd);
                 Thread.Sleep(50);
                 InputEngine.TypeText(text);
@@ -481,7 +577,7 @@ namespace AgyComputerUse
             {
                 WindowRecord w = ResolveApprovedWindowForInput(p, meta);
                 string key = JsonCodec.GetString(p, "key", "");
-                EngageOverlay(w.DisplayName);
+                EngageOverlay(w.DisplayName, "press_key " + key);
                 AppCatalog.ActivateWindow(w.Hwnd);
                 Thread.Sleep(50);
                 InputEngine.PressKeyChord(key);
@@ -493,7 +589,7 @@ namespace AgyComputerUse
                 WindowRecord w = ResolveApprovedWindowForInput(p, meta);
                 int idx = JsonCodec.GetInt(p, "element_index", -1);
                 string val = JsonCodec.GetString(p, "value", "");
-                EngageOverlay(w.DisplayName);
+                EngageOverlay(w.DisplayName, "set_value [" + idx + "] (" + val.Length + " chars)");
                 UiaEngine.SetElementValue(w.Hwnd, idx, val);
                 return null;
             }
@@ -503,7 +599,7 @@ namespace AgyComputerUse
                 WindowRecord w = ResolveApprovedWindowForInput(p, meta);
                 int idx = JsonCodec.GetInt(p, "element_index", -1);
                 string act = JsonCodec.GetString(p, "action", "");
-                EngageOverlay(w.DisplayName);
+                EngageOverlay(w.DisplayName, act + " [" + idx + "]");
                 UiaEngine.PerformSecondaryAction(w.Hwnd, idx, act);
                 return null;
             }
@@ -512,10 +608,18 @@ namespace AgyComputerUse
             if (method == "desktop_get_screenshot")
             {
                 PolicyEngine.AssertSafeDesktopState();
-                EngageOverlay(null);
+                EngageOverlay(null, "desktop screenshot");
                 InputMonitor.AcknowledgeObservation();
-                ScreenshotEntry se = CaptureEngine.CaptureDesktop();
-                return CaptureEngine.ToDto(se);
+                if (_overlay != null) _overlay.PrepareBeforeCapture();
+                try
+                {
+                    ScreenshotEntry se = CaptureEngine.CaptureDesktop();
+                    return CaptureEngine.ToDto(se);
+                }
+                finally
+                {
+                    if (_overlay != null) _overlay.RestoreAfterCapture();
+                }
             }
 
             if (method == "desktop_click")
@@ -525,7 +629,7 @@ namespace AgyComputerUse
                 int y = JsonCodec.GetInt(p, "y", 0);
                 string btn = JsonCodec.GetString(p, "button", JsonCodec.GetString(p, "mouse_button", "left"));
                 int count = JsonCodec.GetInt(p, "click_count", 1);
-                EngageOverlay(null);
+                EngageOverlay(null, "desktop click (" + x + ", " + y + ")");
                 Win32Native.POINT pt = CaptureEngine.MapWindowCoordsToScreen(IntPtr.Zero, x, y, null);
                 AssertPointAllowed(pt);
                 InputEngine.ClickScreen(pt.X, pt.Y, btn, count, _overlay);
@@ -537,7 +641,7 @@ namespace AgyComputerUse
                 AssertDesktopInputAllowed();
                 int x = JsonCodec.GetInt(p, "x", 0);
                 int y = JsonCodec.GetInt(p, "y", 0);
-                EngageOverlay(null);
+                EngageOverlay(null, "desktop move (" + x + ", " + y + ")");
                 Win32Native.POINT pt = CaptureEngine.MapWindowCoordsToScreen(IntPtr.Zero, x, y, null);
                 InputEngine.MoveScreen(pt.X, pt.Y, _overlay);
                 return null;
@@ -549,7 +653,7 @@ namespace AgyComputerUse
                 int x = JsonCodec.GetInt(p, "x", 0);
                 int y = JsonCodec.GetInt(p, "y", 0);
                 _activeDragId = JsonCodec.GetString(p, "drag_id", "default");
-                EngageOverlay(null);
+                EngageOverlay(null, "desktop drag start (" + x + ", " + y + ")");
                 Win32Native.POINT pt = CaptureEngine.MapWindowCoordsToScreen(IntPtr.Zero, x, y, null);
                 AssertPointAllowed(pt);
                 InputEngine.MouseDownScreen(pt.X, pt.Y, _overlay);
@@ -570,7 +674,7 @@ namespace AgyComputerUse
                 int y = JsonCodec.GetInt(p, "y", 0);
                 int sx = JsonCodec.GetInt(p, "scrollX", JsonCodec.GetInt(p, "scroll_x", 0));
                 int sy = JsonCodec.GetInt(p, "scrollY", JsonCodec.GetInt(p, "scroll_y", 0));
-                EngageOverlay(null);
+                EngageOverlay(null, "desktop scroll (" + sx + ", " + sy + ")");
                 Win32Native.POINT pt = CaptureEngine.MapWindowCoordsToScreen(IntPtr.Zero, x, y, null);
                 AssertPointAllowed(pt);
                 InputEngine.ScrollScreen(pt.X, pt.Y, sx, sy, _overlay);
@@ -580,16 +684,18 @@ namespace AgyComputerUse
             if (method == "desktop_type_text" || method == "desktop_paste")
             {
                 AssertDesktopInputAllowed();
-                EngageOverlay(null);
-                InputEngine.TypeText(JsonCodec.GetString(p, "text", ""));
+                string text = JsonCodec.GetString(p, "text", "");
+                EngageOverlay(null, "desktop type (" + text.Length + " chars)");
+                InputEngine.TypeText(text);
                 return null;
             }
 
             if (method == "desktop_press_key")
             {
                 AssertDesktopInputAllowed();
-                EngageOverlay(null);
-                InputEngine.PressKeyChord(JsonCodec.GetString(p, "key", ""));
+                string key = JsonCodec.GetString(p, "key", "");
+                EngageOverlay(null, "desktop key " + key);
+                InputEngine.PressKeyChord(key);
                 return null;
             }
 
@@ -608,15 +714,19 @@ namespace AgyComputerUse
             throw new InvalidOperationException("Unsupported method: " + method);
         }
 
-        private static void EngageOverlay(string appDisplayName)
+        private static void EngageOverlay(string appDisplayName, string actionSummary)
         {
             InputMonitor.SetActiveControl(true);
             if (_overlay != null)
             {
                 string label = string.IsNullOrEmpty(appDisplayName)
-                    ? "Antigravity is using your computer"
-                    : ("Antigravity is controlling " + appDisplayName);
+                    ? "Antigravity Computer Use"
+                    : ("Antigravity · " + appDisplayName);
                 _overlay.Show(label);
+                if (!string.IsNullOrEmpty(actionSummary))
+                {
+                    _overlay.RecordAction(actionSummary);
+                }
             }
         }
 
@@ -625,6 +735,10 @@ namespace AgyComputerUse
             Dictionary<string, object> winObj = JsonCodec.GetDict(p, "window");
             if (winObj == null) throw new ArgumentException("window is required");
             long id = JsonCodec.GetLong(winObj, "id", 0);
+            if (_overlay != null && _overlay.IsOwnWindow(new IntPtr(id)))
+            {
+                throw new InvalidOperationException("Window " + id + " is unavailable.");
+            }
             WindowRecord w = AppCatalog.GetWindowById(id, _overlay != null ? _overlay.Hwnd : IntPtr.Zero);
             PolicyEngine.AssertWindowAllowedForInput(w.Hwnd, w.AppId, w.DisplayName);
             PolicyEngine.AssertAppApproved(w.AppId, w.DisplayName, w.ExePath, meta);
@@ -644,6 +758,7 @@ namespace AgyComputerUse
             IntPtr fg = Win32Native.GetForegroundWindow();
             if (fg != IntPtr.Zero)
             {
+                if (_overlay != null && _overlay.IsOwnWindow(fg)) return;
                 uint pid;
                 Win32Native.GetWindowThreadProcessId(fg, out pid);
                 string exe = Win32Native.GetProcessImagePath(pid);
@@ -658,7 +773,7 @@ namespace AgyComputerUse
             if (hit == IntPtr.Zero) return;
             IntPtr root = Win32Native.GetAncestor(hit, Win32Native.GA_ROOT);
             if (root == IntPtr.Zero) root = hit;
-            if (_overlay != null && root == _overlay.Hwnd) return;
+            if (_overlay != null && _overlay.IsOwnWindow(root)) return;
             uint pid;
             Win32Native.GetWindowThreadProcessId(root, out pid);
             string exe = Win32Native.GetProcessImagePath(pid);

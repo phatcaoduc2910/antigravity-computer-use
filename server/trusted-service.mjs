@@ -208,6 +208,9 @@ export class TrustedSkyService {
       "desktop_close",
       "list_approvals",
       "revoke_approval",
+      "set_dock_mode",
+      "repin_dock",
+      "set_mouse_yield",
       "drag_handle",
     ];
   }
@@ -266,7 +269,19 @@ export class TrustedSkyService {
       case "diagnostic_state":
       case "list_approvals":
       case "desktop_close":
+      case "repin_dock":
         return this.sendHelper(method, {});
+
+      case "set_dock_mode": {
+        const mode = typeof input === "string" ? input : input.mode;
+        if (typeof mode !== "string" || !mode.trim()) throw new TypeError("mode is required ('compact' | 'expanded' | 'hidden')");
+        return this.sendHelper("set_dock_mode", { mode: mode.trim() });
+      }
+
+      case "set_mouse_yield": {
+        const enabled = typeof input === "boolean" ? input : Boolean(input.enabled);
+        return this.sendHelper("set_mouse_yield", { enabled });
+      }
 
       case "revoke_approval": {
         const app = typeof input === "string" ? input : input.app;

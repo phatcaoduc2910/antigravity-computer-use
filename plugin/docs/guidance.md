@@ -24,8 +24,8 @@
 ## 4. Handling Common Errors
 
 - **Stale element index or stale screenshot**: Call `await app.getAXState()` or `await app.getScreenshot()` to refresh, then retry with the updated index or coordinates.
-- **User intervention pause**: If the user moves the mouse or presses a key while automation is active, input calls refuse until a fresh observation (`getAXState`, `getScreenshot`, or `desktop.getScreenshot`) confirms the current screen state.
-- **Physical Escape stop**: Pressing `Esc` stops automation immediately for the current turn. Do not call more Computer Use tools in that turn; inform the user that automation was stopped.
+- **User intervention & mouse-yield pause (`person_moved_the_pointer`)**: If the user moves the physical mouse beyond the yield threshold (`28px`), clicks, or types while automation is active, input calls refuse immediately and the floating mini-dock shows a paused warning until a fresh observation (`getAXState`, `getScreenshot`, or `desktop.getScreenshot`) confirms the current screen state.
+- **Physical Escape or Dock Stop**: Pressing `Esc` or clicking **Stop** on the floating mini-dock stops automation immediately for the current turn. Do not call more Computer Use tools in that turn; inform the user that automation was stopped.
 - **Blocked target (`WINDOWS_ELEVATED_TARGET_BLOCKED`, `WINDOWS_SECURE_DESKTOP_BLOCKED`, `product policy blocks this app`)**: Do not retry or try to work around the block. Explain what was blocked and ask the user to perform that step manually.
 
 ## 5. Clean Turn Shutdown

@@ -17,6 +17,7 @@ namespace AgyComputerUse
         public const int WM_SYSKEYDOWN = 0x0104;
         public const int WM_SYSKEYUP = 0x0105;
 
+        public const int WM_MOUSEMOVE = 0x0200;
         public const int WM_LBUTTONDOWN = 0x0201;
         public const int WM_RBUTTONDOWN = 0x0204;
         public const int WM_MBUTTONDOWN = 0x0207;
@@ -32,10 +33,13 @@ namespace AgyComputerUse
         public const uint WDA_EXCLUDEFROMCAPTURE = 0x00000011;
 
         public const int GWL_EXSTYLE = -20;
+        public const int WS_EX_TOPMOST = 0x00000008;
         public const int WS_EX_TRANSPARENT = 0x00000020;
         public const int WS_EX_TOOLWINDOW = 0x00000080;
         public const int WS_EX_LAYERED = 0x00080000;
         public const int WS_EX_NOACTIVATE = 0x08000000;
+
+        public const uint GW_HWNDPREV = 3;
 
         public const uint PW_RENDERFULLCONTENT = 0x00000002;
         public const int DWMWA_EXTENDED_FRAME_BOUNDS = 9;
@@ -77,9 +81,11 @@ namespace AgyComputerUse
 
         public static readonly IntPtr DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = new IntPtr(-4);
         public static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
+        public static readonly IntPtr HWND_NOTOPMOST = new IntPtr(-2);
         public const uint SWP_NOMOVE = 0x0002;
         public const uint SWP_NOSIZE = 0x0001;
         public const uint SWP_NOACTIVATE = 0x0010;
+        public const uint SWP_SHOWWINDOW = 0x0040;
 
         [StructLayout(LayoutKind.Sequential)]
         public struct RECT
@@ -304,6 +310,12 @@ namespace AgyComputerUse
         [DllImport("user32.dll")]
         public static extern bool SetWindowDisplayAffinity(IntPtr hWnd, uint dwAffinity);
 
+        [DllImport("user32.dll")]
+        public static extern bool GetWindowDisplayAffinity(IntPtr hWnd, out uint pdwAffinity);
+
+        [DllImport("user32.dll")]
+        public static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
+
         [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
         public static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex);
 
@@ -508,6 +520,64 @@ namespace AgyComputerUse
             {
                 CloseDesktop(hDesk);
             }
+        }
+
+        public static bool IsWindowExcludedFromCapture(IntPtr hWnd)
+        {
+            if (hWnd == IntPtr.Zero || !IsWindow(hWnd)) return false;
+            uint affinity = 0;
+            if (!GetWindowDisplayAffinity(hWnd, out affinity)) return false;
+            return affinity == WDA_EXCLUDEFROMCAPTURE;
+        }
+
+        public static bool IsUnderUnpinnedWindow(IntPtr hWnd, IntPtr ignoreHwnd)
+        {
+            if (hWnd == IntPtr.Zero || !IsWindow(hWnd) || !IsWindowVisible(hWnd)) return false;
+
+            long ownEx = GetWindowLongPtr(hWnd, GWL_EXSTYLE).ToInt64();
+            if ((ownEx & WS_EX_TOPMOST) == 0) return true;
+
+            IntPtr cur = GetWindow(hWnd, GW_HWNDPREV);
+            int guard = 0;
+            while (cur != IntPtr.Zero && guard < 256)
+            {
+                guard++;
+                if (cur != ignoreHwnd && IsWindowVisible(cur) && !IsIconic(cur))
+                {
+                    long ex = GetWindowLongPtr(cur, GWL_EXSTYLE).ToInt64();
+                    if ((ex & WS_EX_TOPMOST) == 0 && !IsWindowCloaked(cur))
+                    {
+                        RECT r;
+                        if (GetWindowRect(cur, out r) && r.Width > 0 && r.Height > 0)
+                        {
+                            return true;
+                        }
+                    }
+                }
+                cur = GetWindow(cur, GW_HWNDPREV);
+            }
+            return false;
+        }
+
+        public static bool EnsureTopmostAndExcluded(IntPtr hWnd, IntPtr ignoreHwnd, out bool repinned)
+        {
+            repinned = false;
+            if (hWnd == IntPtr.Zero || !IsWindow(hWnd)) return false;
+
+            bool excluded = IsWindowExcludedFromCapture(hWnd);
+            if (!excluded)
+            {
+                SetWindowDisplayAffinity(hWnd, WDA_EXCLUDEFROMCAPTURE);
+                excluded = IsWindowExcludedFromCapture(hWnd);
+            }
+
+            if (IsUnderUnpinnedWindow(hWnd, ignoreHwnd))
+            {
+                SetWindowPos(hWnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                SetWindowPos(hWnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                repinned = true;
+            }
+            return excluded;
         }
 
         public static void EnablePerMonitorDpiAwareness()

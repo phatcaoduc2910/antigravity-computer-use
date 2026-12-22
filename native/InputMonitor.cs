@@ -15,14 +15,36 @@ namespace AgyComputerUse
 
     internal static class InputMonitor
     {
+        private const int MouseYieldThresholdPx = 28;
+        private const long AiMoveGraceMs = 160;
+
         private static readonly object StateLock = new object();
         private static volatile bool _escapeInterrupted = false;
         private static volatile bool _userIntervened = false;
+        private static volatile string _userIntervenedReason = null;
         private static volatile bool _activeGuard = false;
         private static volatile bool _running = false;
+        private static volatile bool _mouseYieldEnabled = ReadDefaultMouseYield();
         private static uint _hookThreadId = 0;
         private static Thread _hookThread = null;
         private static Action _onEscapeCallback = null;
+        private static Action<string> _onUserIntervenedCallback = null;
+
+        // Pointer tracking for user-first mouse yield
+        private static int _aiMovingDepth = 0;
+        private static volatile bool _dockDragging = false;
+        private static volatile int _lastAiCursorX = int.MinValue;
+        private static volatile int _lastAiCursorY = int.MinValue;
+        private static long _lastAiMoveTimestamp = 0;
+        private static volatile int _anchorX = int.MinValue;
+        private static volatile int _anchorY = int.MinValue;
+
+        // Cached FloatingDockWindow physical bounds for lock-free O(1) hook hit-testing
+        private static volatile bool _dockRectValid = false;
+        private static volatile int _dockLeft = 0;
+        private static volatile int _dockTop = 0;
+        private static volatile int _dockRight = 0;
+        private static volatile int _dockBottom = 0;
 
         // Keep delegate references alive so GC never collects them while hooks are active
         private static Win32Native.LowLevelHookProc _kbdDelegate;
@@ -32,13 +54,29 @@ namespace AgyComputerUse
 
         public static bool IsEscapeInterrupted { get { return _escapeInterrupted; } }
         public static bool IsUserIntervened { get { return _userIntervened; } }
+        public static string UserIntervenedReason { get { return _userIntervenedReason; } }
+        public static bool IsMouseYieldEnabled { get { return _mouseYieldEnabled; } }
+
+        private static bool ReadDefaultMouseYield()
+        {
+            string raw = Environment.GetEnvironmentVariable("AGY_CUA_MOUSE_YIELD");
+            if (string.IsNullOrEmpty(raw)) return true;
+            string s = raw.Trim().ToLowerInvariant();
+            return !(s == "0" || s == "false" || s == "off");
+        }
 
         public static void Start(Action onEscape)
+        {
+            Start(onEscape, null);
+        }
+
+        public static void Start(Action onEscape, Action<string> onUserIntervened)
         {
             lock (StateLock)
             {
                 if (_running) return;
                 _onEscapeCallback = onEscape;
+                _onUserIntervenedCallback = onUserIntervened;
                 _running = true;
                 ManualResetEventSlim ready = new ManualResetEventSlim(false);
                 _hookThread = new Thread(delegate() { HookLoop(ready); });
@@ -62,12 +100,62 @@ namespace AgyComputerUse
             }
         }
 
+        public static void SetMouseYieldEnabled(bool enabled)
+        {
+            _mouseYieldEnabled = enabled;
+            if (!enabled && string.Equals(_userIntervenedReason, "person_moved_the_pointer", StringComparison.Ordinal))
+            {
+                _userIntervened = false;
+                _userIntervenedReason = null;
+            }
+            ResetMouseAnchorToCurrent();
+        }
+
+        public static void SetDockBounds(bool visible, int left, int top, int right, int bottom)
+        {
+            _dockLeft = left;
+            _dockTop = top;
+            _dockRight = right;
+            _dockBottom = bottom;
+            _dockRectValid = visible && right > left && bottom > top;
+        }
+
+        public static void SetDockDragging(bool dragging)
+        {
+            _dockDragging = dragging;
+            if (!dragging)
+            {
+                ResetMouseAnchorToCurrent();
+            }
+        }
+
+        public static void TriggerUserStop()
+        {
+            _escapeInterrupted = true;
+            _activeGuard = false;
+            Action cb = _onEscapeCallback;
+            if (cb != null)
+            {
+                ThreadPool.QueueUserWorkItem(delegate { try { cb(); } catch { } });
+            }
+        }
+
         public static void SetActiveControl(bool active)
         {
+            bool wasActive = _activeGuard;
             _activeGuard = active;
             if (!active)
             {
                 _userIntervened = false;
+                _userIntervenedReason = null;
+                _lastAiCursorX = int.MinValue;
+                _lastAiCursorY = int.MinValue;
+                _anchorX = int.MinValue;
+                _anchorY = int.MinValue;
+            }
+            else if (!wasActive)
+            {
+                ResetMouseAnchorToCurrent();
             }
         }
 
@@ -75,12 +163,39 @@ namespace AgyComputerUse
         {
             _escapeInterrupted = false;
             _userIntervened = false;
+            _userIntervenedReason = null;
             _activeGuard = false;
+            _lastAiCursorX = int.MinValue;
+            _lastAiCursorY = int.MinValue;
+            _anchorX = int.MinValue;
+            _anchorY = int.MinValue;
+            Interlocked.Exchange(ref _lastAiMoveTimestamp, 0);
         }
 
         public static void AcknowledgeObservation()
         {
             _userIntervened = false;
+            _userIntervenedReason = null;
+            _lastAiCursorX = int.MinValue;
+            _lastAiCursorY = int.MinValue;
+            ResetMouseAnchorToCurrent();
+        }
+
+        public static void BeginAiMouseMove()
+        {
+            Interlocked.Increment(ref _aiMovingDepth);
+            Interlocked.Exchange(ref _lastAiMoveTimestamp, Stopwatch.GetTimestamp());
+        }
+
+        public static void EndAiMouseMove(int screenX, int screenY)
+        {
+            _lastAiCursorX = screenX;
+            _lastAiCursorY = screenY;
+            _anchorX = screenX;
+            _anchorY = screenY;
+            Interlocked.Exchange(ref _lastAiMoveTimestamp, Stopwatch.GetTimestamp());
+            int depth = Interlocked.Decrement(ref _aiMovingDepth);
+            if (depth < 0) Interlocked.Exchange(ref _aiMovingDepth, 0);
         }
 
         public static void ThrowIfStopped()
@@ -94,9 +209,83 @@ namespace AgyComputerUse
         public static void ThrowIfUserIntervened()
         {
             ThrowIfStopped();
+
+            // Pre-action pointer drift check (guards against mouse moves between commands)
+            if (!_userIntervened &&
+                _mouseYieldEnabled &&
+                _activeGuard &&
+                _lastAiCursorX != int.MinValue &&
+                ElapsedMs(Interlocked.Read(ref _lastAiMoveTimestamp)) >= AiMoveGraceMs)
+            {
+                Win32Native.POINT pt;
+                if (Win32Native.GetCursorPos(out pt) && !IsPointInDock(pt.X, pt.Y))
+                {
+                    long dx = (long)pt.X - _lastAiCursorX;
+                    long dy = (long)pt.Y - _lastAiCursorY;
+                    if (dx * dx + dy * dy >= (long)MouseYieldThresholdPx * MouseYieldThresholdPx)
+                    {
+                        MarkUserIntervened("person_moved_the_pointer");
+                    }
+                }
+            }
+
             if (_userIntervened)
             {
+                if (string.Equals(_userIntervenedReason, "person_moved_the_pointer", StringComparison.Ordinal))
+                {
+                    throw new InvalidOperationException(
+                        "The pointer is not where Antigravity left it (person_moved_the_pointer). The user moved the mouse; call get_window_state or desktop_get_screenshot before trying again.");
+                }
                 throw new InvalidOperationException("user input was detected in this window; call get_window_state before continuing");
+            }
+        }
+
+        private static void ResetMouseAnchorToCurrent()
+        {
+            Win32Native.POINT pt;
+            if (Win32Native.GetCursorPos(out pt))
+            {
+                _anchorX = pt.X;
+                _anchorY = pt.Y;
+            }
+            else
+            {
+                _anchorX = int.MinValue;
+                _anchorY = int.MinValue;
+            }
+        }
+
+        private static bool IsPointInDock(int x, int y)
+        {
+            if (!_dockRectValid) return false;
+            return x >= _dockLeft && x <= _dockRight && y >= _dockTop && y <= _dockBottom;
+        }
+
+        private static long ElapsedMs(long sinceTimestamp)
+        {
+            if (sinceTimestamp <= 0) return long.MaxValue;
+            long delta = Stopwatch.GetTimestamp() - sinceTimestamp;
+            if (delta < 0) return 0;
+            return (long)((delta * 1000.0) / Stopwatch.Frequency);
+        }
+
+        private static void MarkUserIntervened(string reason)
+        {
+            bool first = !_userIntervened;
+            _userIntervened = true;
+            if (string.IsNullOrEmpty(_userIntervenedReason) ||
+                string.Equals(reason, "user_input", StringComparison.Ordinal))
+            {
+                _userIntervenedReason = reason;
+            }
+            if (first)
+            {
+                Action<string> cb = _onUserIntervenedCallback;
+                if (cb != null)
+                {
+                    string capturedReason = _userIntervenedReason;
+                    ThreadPool.QueueUserWorkItem(delegate { try { cb(capturedReason); } catch { } });
+                }
             }
         }
 
@@ -143,17 +332,11 @@ namespace AgyComputerUse
                     {
                         if (info.vkCode == Win32Native.VK_ESCAPE)
                         {
-                            _escapeInterrupted = true;
-                            _activeGuard = false;
-                            Action cb = _onEscapeCallback;
-                            if (cb != null)
-                            {
-                                ThreadPool.QueueUserWorkItem(delegate { try { cb(); } catch { } });
-                            }
+                            TriggerUserStop();
                         }
                         else
                         {
-                            _userIntervened = true;
+                            MarkUserIntervened("user_input");
                         }
                     }
                 }
@@ -174,9 +357,35 @@ namespace AgyComputerUse
                 {
                     Win32Native.MSLLHOOKSTRUCT info = (Win32Native.MSLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(Win32Native.MSLLHOOKSTRUCT));
                     bool isInjected = (info.flags & Win32Native.LLMHF_INJECTED) != 0;
-                    if (!isInjected)
+                    if (!isInjected && !_dockDragging && !IsPointInDock(info.pt.X, info.pt.Y))
                     {
-                        _userIntervened = true;
+                        MarkUserIntervened("user_input");
+                    }
+                }
+                else if (msg == Win32Native.WM_MOUSEMOVE && _mouseYieldEnabled && !_dockDragging && Volatile.Read(ref _aiMovingDepth) <= 0)
+                {
+                    Win32Native.MSLLHOOKSTRUCT info = (Win32Native.MSLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(Win32Native.MSLLHOOKSTRUCT));
+                    bool isInjected = (info.flags & Win32Native.LLMHF_INJECTED) != 0;
+                    if (!isInjected &&
+                        !IsPointInDock(info.pt.X, info.pt.Y) &&
+                        ElapsedMs(Interlocked.Read(ref _lastAiMoveTimestamp)) >= AiMoveGraceMs)
+                    {
+                        int ax = _anchorX;
+                        int ay = _anchorY;
+                        if (ax == int.MinValue || ay == int.MinValue)
+                        {
+                            _anchorX = info.pt.X;
+                            _anchorY = info.pt.Y;
+                        }
+                        else
+                        {
+                            long dx = (long)info.pt.X - ax;
+                            long dy = (long)info.pt.Y - ay;
+                            if (dx * dx + dy * dy >= (long)MouseYieldThresholdPx * MouseYieldThresholdPx)
+                            {
+                                MarkUserIntervened("person_moved_the_pointer");
+                            }
+                        }
                     }
                 }
             }

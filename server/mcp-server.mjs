@@ -14,7 +14,7 @@ const JS_TOOL_DESCRIPTION = [
   "Control Windows desktop applications inside a persistent, sandboxed JavaScript REPL (Antigravity Computer Use).",
   "Both `sky` (window2 API) and `cua` (TinySky Alt API) are preloaded globally. Store cross-cell state on `globalThis`.",
   "Use `nodeRepl.write(...)` for text output. Screenshots returned by `sky.get_window_state(...)`, `app.getScreenshot()`, or `cua.desktop.getScreenshot()` are emitted automatically as images.",
-  "Safety: Terminals, password managers, antivirus/security apps, UAC/Lock screen, elevated windows, Win/Meta keys, and Antigravity itself are blocked in native policy. Press physical Esc at any time to immediately stop.",
+  "Safety: Terminals, password managers, antivirus/security apps, UAC/Lock screen, elevated windows, Win/Meta keys, and Antigravity itself are blocked in native policy. Physical Esc, the floating dock Stop button, or physical user mouse movement (mouse yield) pauses/stops actions immediately.",
   "Start by listing apps/windows: `globalThis.apps = await sky.list_apps(); nodeRepl.write(JSON.stringify(apps, null, 2));` or `await cua.getState();`.",
 ].join("\n");
 
@@ -163,10 +163,10 @@ async function handleRpc(msg) {
           capabilities: { tools: {} },
           serverInfo: {
             name: "antigravity-computer-use",
-            version: "1.0.0",
+            version: "1.1.0",
           },
           instructions:
-            "Antigravity Computer Use provides a persistent sandboxed JavaScript REPL (`js`, `js_reset`, `turn_ended`) backed by native Windows UI Automation, occluded window capture, visual overlay, and physical Escape kill-switch.",
+            "Antigravity Computer Use provides a persistent sandboxed JavaScript REPL (`js`, `js_reset`, `turn_ended`) backed by native Windows UI Automation, occluded window capture, interactive floating mini-dock (excluded from capture with auto-repin), user-first mouse yield, and physical Escape kill-switch.",
         });
         return;
       }

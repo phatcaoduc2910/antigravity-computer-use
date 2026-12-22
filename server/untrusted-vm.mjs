@@ -190,6 +190,15 @@ function buildTinySkyCua(sky, writeFn) {
       await app.getAXState({ emit: true });
       return app;
     },
+    setDockMode(mode) {
+      return sky.set_dock_mode({ mode });
+    },
+    repinDock() {
+      return sky.repin_dock();
+    },
+    setMouseYield(enabled) {
+      return sky.set_mouse_yield({ enabled: Boolean(enabled) });
+    },
     desktop: Object.freeze({
       getScreenshot: () => sky.desktop_get_screenshot(),
       click: (input) => sky.desktop_click(input),

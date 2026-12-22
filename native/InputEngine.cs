@@ -81,10 +81,12 @@ namespace AgyComputerUse
 
         public static void MoveScreen(int screenX, int screenY, OverlayController overlay)
         {
+            InputMonitor.ThrowIfUserIntervened();
             if (overlay != null)
             {
                 overlay.AnimateCursorTo(screenX, screenY, false);
             }
+            InputMonitor.ThrowIfUserIntervened();
             SendMouseAbsoluteMove(screenX, screenY);
         }
 
@@ -107,30 +109,50 @@ namespace AgyComputerUse
                 upFlag = Win32Native.MOUSEEVENTF_MIDDLEUP;
             }
 
+            InputMonitor.ThrowIfUserIntervened();
             if (overlay != null)
             {
                 overlay.AnimateCursorTo(screenX, screenY, true);
             }
+            InputMonitor.ThrowIfUserIntervened();
 
-            SendMouseAbsoluteMove(screenX, screenY);
-            Thread.Sleep(25);
-
-            for (int i = 0; i < count; i++)
+            bool passThrough = overlay != null && overlay.BeginDockPassThroughIfCovering(screenX, screenY);
+            try
             {
-                InputMonitor.ThrowIfStopped();
-                SendMouseButton(downFlag);
-                Thread.Sleep(28);
-                SendMouseButton(upFlag);
-                if (i + 1 < count) Thread.Sleep(45);
+                SendMouseAbsoluteMove(screenX, screenY);
+                Thread.Sleep(25);
+
+                for (int i = 0; i < count; i++)
+                {
+                    InputMonitor.ThrowIfUserIntervened();
+                    SendMouseButton(downFlag);
+                    Thread.Sleep(28);
+                    SendMouseButton(upFlag);
+                    if (i + 1 < count) Thread.Sleep(45);
+                }
+            }
+            finally
+            {
+                if (passThrough) overlay.EndDockPassThrough();
             }
         }
 
         public static void MouseDownScreen(int screenX, int screenY, OverlayController overlay)
         {
+            InputMonitor.ThrowIfUserIntervened();
             if (overlay != null) overlay.AnimateCursorTo(screenX, screenY, true);
-            SendMouseAbsoluteMove(screenX, screenY);
-            Thread.Sleep(20);
-            SendMouseButton(Win32Native.MOUSEEVENTF_LEFTDOWN);
+            InputMonitor.ThrowIfUserIntervened();
+            bool passThrough = overlay != null && overlay.BeginDockPassThroughIfCovering(screenX, screenY);
+            try
+            {
+                SendMouseAbsoluteMove(screenX, screenY);
+                Thread.Sleep(20);
+                SendMouseButton(Win32Native.MOUSEEVENTF_LEFTDOWN);
+            }
+            finally
+            {
+                if (passThrough) overlay.EndDockPassThrough();
+            }
         }
 
         public static void MouseUpScreen()
@@ -140,45 +162,69 @@ namespace AgyComputerUse
 
         public static void DragScreen(int fromX, int fromY, int toX, int toY, OverlayController overlay)
         {
+            InputMonitor.ThrowIfUserIntervened();
             if (overlay != null) overlay.AnimateCursorTo(fromX, fromY, true);
-            SendMouseAbsoluteMove(fromX, fromY);
-            Thread.Sleep(30);
-            SendMouseButton(Win32Native.MOUSEEVENTF_LEFTDOWN);
-            Thread.Sleep(40);
+            InputMonitor.ThrowIfUserIntervened();
 
-            int steps = 16;
-            for (int i = 1; i <= steps; i++)
+            bool passThrough = overlay != null &&
+                (overlay.BeginDockPassThroughIfCovering(fromX, fromY) ||
+                 overlay.BeginDockPassThroughIfCovering(toX, toY));
+            try
             {
-                InputMonitor.ThrowIfStopped();
-                double t = (double)i / (double)steps;
-                double eased = t < 0.5 ? 2.0 * t * t : 1.0 - Math.Pow(-2.0 * t + 2.0, 2.0) / 2.0;
-                int x = (int)Math.Round(fromX + (toX - fromX) * eased);
-                int y = (int)Math.Round(fromY + (toY - fromY) * eased);
-                SendMouseAbsoluteMove(x, y);
-                if (overlay != null) overlay.SetCursorImmediate(x, y);
-                Thread.Sleep(14);
-            }
+                SendMouseAbsoluteMove(fromX, fromY);
+                Thread.Sleep(30);
+                SendMouseButton(Win32Native.MOUSEEVENTF_LEFTDOWN);
+                Thread.Sleep(40);
 
-            SendMouseButton(Win32Native.MOUSEEVENTF_LEFTUP);
-            Thread.Sleep(25);
+                int steps = 16;
+                for (int i = 1; i <= steps; i++)
+                {
+                    InputMonitor.ThrowIfUserIntervened();
+                    double t = (double)i / (double)steps;
+                    double eased = t < 0.5 ? 2.0 * t * t : 1.0 - Math.Pow(-2.0 * t + 2.0, 2.0) / 2.0;
+                    int x = (int)Math.Round(fromX + (toX - fromX) * eased);
+                    int y = (int)Math.Round(fromY + (toY - fromY) * eased);
+                    SendMouseAbsoluteMove(x, y);
+                    if (overlay != null) overlay.SetCursorImmediate(x, y);
+                    Thread.Sleep(14);
+                }
+
+                SendMouseButton(Win32Native.MOUSEEVENTF_LEFTUP);
+                Thread.Sleep(25);
+            }
+            finally
+            {
+                if (passThrough) overlay.EndDockPassThrough();
+            }
         }
 
         public static void ScrollScreen(int screenX, int screenY, int scrollX, int scrollY, OverlayController overlay)
         {
+            InputMonitor.ThrowIfUserIntervened();
             if (overlay != null) overlay.AnimateCursorTo(screenX, screenY, false);
-            SendMouseAbsoluteMove(screenX, screenY);
-            Thread.Sleep(25);
+            InputMonitor.ThrowIfUserIntervened();
 
-            // Note: Sky convention: positive scrollY scrolls DOWN -> Windows WHEEL delta is negative
-            if (scrollY != 0)
+            bool passThrough = overlay != null && overlay.BeginDockPassThroughIfCovering(screenX, screenY);
+            try
             {
-                int wheelDelta = -(int)Math.Round(scrollY * 1.2);
-                SendMouseWheel(Win32Native.MOUSEEVENTF_WHEEL, wheelDelta);
+                SendMouseAbsoluteMove(screenX, screenY);
+                Thread.Sleep(25);
+
+                // Note: Sky convention: positive scrollY scrolls DOWN -> Windows WHEEL delta is negative
+                if (scrollY != 0)
+                {
+                    int wheelDelta = -(int)Math.Round(scrollY * 1.2);
+                    SendMouseWheel(Win32Native.MOUSEEVENTF_WHEEL, wheelDelta);
+                }
+                if (scrollX != 0)
+                {
+                    int hDelta = (int)Math.Round(scrollX * 1.2);
+                    SendMouseWheel(Win32Native.MOUSEEVENTF_HWHEEL, hDelta);
+                }
             }
-            if (scrollX != 0)
+            finally
             {
-                int hDelta = (int)Math.Round(scrollX * 1.2);
-                SendMouseWheel(Win32Native.MOUSEEVENTF_HWHEEL, hDelta);
+                if (passThrough) overlay.EndDockPassThrough();
             }
         }
 
@@ -298,13 +344,21 @@ namespace AgyComputerUse
             int normX = (int)Math.Round(((double)(screenX - vx) * 65535.0) / (double)Math.Max(1, vw - 1));
             int normY = (int)Math.Round(((double)(screenY - vy) * 65535.0) / (double)Math.Max(1, vh - 1));
 
-            Win32Native.INPUT[] inputs = new Win32Native.INPUT[1];
-            inputs[0].type = Win32Native.INPUT_MOUSE;
-            inputs[0].U.mi.dx = normX;
-            inputs[0].U.mi.dy = normY;
-            inputs[0].U.mi.dwFlags = Win32Native.MOUSEEVENTF_MOVE | Win32Native.MOUSEEVENTF_ABSOLUTE | Win32Native.MOUSEEVENTF_VIRTUALDESK;
-            Win32Native.SendInput(1, inputs, Marshal.SizeOf(typeof(Win32Native.INPUT)));
-            Win32Native.SetCursorPos(screenX, screenY);
+            InputMonitor.BeginAiMouseMove();
+            try
+            {
+                Win32Native.INPUT[] inputs = new Win32Native.INPUT[1];
+                inputs[0].type = Win32Native.INPUT_MOUSE;
+                inputs[0].U.mi.dx = normX;
+                inputs[0].U.mi.dy = normY;
+                inputs[0].U.mi.dwFlags = Win32Native.MOUSEEVENTF_MOVE | Win32Native.MOUSEEVENTF_ABSOLUTE | Win32Native.MOUSEEVENTF_VIRTUALDESK;
+                Win32Native.SendInput(1, inputs, Marshal.SizeOf(typeof(Win32Native.INPUT)));
+                Win32Native.SetCursorPos(screenX, screenY);
+            }
+            finally
+            {
+                InputMonitor.EndAiMouseMove(screenX, screenY);
+            }
         }
 
         private static void SendMouseButton(uint flag)
