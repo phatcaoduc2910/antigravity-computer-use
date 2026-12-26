@@ -10,7 +10,6 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
-using System.Windows.Shapes;
 using System.Windows.Threading;
 
 namespace AgyComputerUse
@@ -43,7 +42,7 @@ namespace AgyComputerUse
 
                     Window dlg = new Window();
                     dlg.Title = "Antigravity Computer Use - App Approval";
-                    dlg.Width = 504;
+                    dlg.Width = 480;
                     dlg.SizeToContent = SizeToContent.Height;
                     dlg.WindowStartupLocation = WindowStartupLocation.CenterScreen;
                     dlg.WindowStyle = WindowStyle.None;
@@ -54,118 +53,84 @@ namespace AgyComputerUse
 
                     Border card = new Border();
                     card.Margin = new Thickness(20);
-                    card.CornerRadius = new CornerRadius(32);
+                    card.CornerRadius = new CornerRadius(14);
                     card.Background = p.Brush(p.Surface);
                     card.BorderBrush = p.Brush(p.OutlineVariant);
                     card.BorderThickness = new Thickness(1);
-                    card.Padding = new Thickness(26);
+                    card.Padding = new Thickness(24);
                     card.Effect = new DropShadowEffect
                     {
                         Color = p.ShadowColor,
-                        BlurRadius = 32,
-                        ShadowDepth = 10,
+                        BlurRadius = 24,
+                        ShadowDepth = 5,
                         Opacity = p.ShadowOpacity
                     };
 
                     StackPanel stack = new StackPanel();
 
-                    // Header row: circular Antigravity icon badge + title/subtitle + tonal risk pill
+                    // Header row: Antigravity icon + title, with a badge for high-risk apps
                     DockPanel header = new DockPanel();
                     header.Margin = new Thickness(0, 0, 0, 18);
-
-                    Border logoWrap = new Border();
-                    logoWrap.Width = 44;
-                    logoWrap.Height = 44;
-                    logoWrap.CornerRadius = new CornerRadius(22);
-                    logoWrap.Background = p.Brush(p.PrimaryContainer);
-                    logoWrap.Margin = new Thickness(0, 0, 12, 0);
-                    logoWrap.VerticalAlignment = VerticalAlignment.Center;
 
                     BitmapImage agyIcon = OverlayController.LoadEmbeddedAntigravityIcon();
                     if (agyIcon != null)
                     {
                         System.Windows.Controls.Image logo = new System.Windows.Controls.Image();
                         logo.Source = agyIcon;
-                        logo.Width = 24;
-                        logo.Height = 24;
-                        logo.HorizontalAlignment = HorizontalAlignment.Center;
+                        logo.Width = 28;
+                        logo.Height = 28;
+                        logo.Margin = new Thickness(0, 0, 12, 0);
                         logo.VerticalAlignment = VerticalAlignment.Center;
                         RenderOptions.SetBitmapScalingMode(logo, BitmapScalingMode.HighQuality);
-                        logoWrap.Child = logo;
+                        DockPanel.SetDock(logo, Dock.Left);
+                        header.Children.Add(logo);
                     }
-                    DockPanel.SetDock(logoWrap, Dock.Left);
-                    header.Children.Add(logoWrap);
 
                     bool isHighRisk = string.Equals(riskLevel, "high", StringComparison.OrdinalIgnoreCase);
-                    Border badge = new Border();
-                    badge.CornerRadius = new CornerRadius(14);
-                    badge.Padding = new Thickness(11, 5, 11, 5);
-                    badge.VerticalAlignment = VerticalAlignment.Top;
-                    badge.Background = p.Brush(isHighRisk ? p.ErrorContainer : p.SecondaryContainer);
+                    if (isHighRisk)
+                    {
+                        Border badge = new Border();
+                        badge.CornerRadius = new CornerRadius(6);
+                        badge.Padding = new Thickness(8, 3, 8, 3);
+                        badge.Margin = new Thickness(10, 0, 0, 0);
+                        badge.VerticalAlignment = VerticalAlignment.Center;
+                        badge.Background = p.Brush(p.ErrorContainer);
 
-                    StackPanel badgeRow = new StackPanel();
-                    badgeRow.Orientation = Orientation.Horizontal;
-                    badgeRow.VerticalAlignment = VerticalAlignment.Center;
+                        TextBlock badgeText = new TextBlock();
+                        badgeText.Text = "High risk";
+                        badgeText.FontFamily = new System.Windows.Media.FontFamily("Segoe UI");
+                        badgeText.FontSize = 12;
+                        badgeText.FontWeight = FontWeights.SemiBold;
+                        badgeText.Foreground = p.Brush(p.OnErrorContainer);
+                        badge.Child = badgeText;
+                        DockPanel.SetDock(badge, Dock.Right);
+                        header.Children.Add(badge);
+                    }
 
-                    Ellipse riskDot = new Ellipse();
-                    riskDot.Width = 6;
-                    riskDot.Height = 6;
-                    riskDot.Margin = new Thickness(0, 0, 6, 0);
-                    riskDot.VerticalAlignment = VerticalAlignment.Center;
-                    riskDot.Fill = p.Brush(isHighRisk ? p.ErrorDot : p.Primary);
-                    badgeRow.Children.Add(riskDot);
-
-                    TextBlock badgeText = new TextBlock();
-                    badgeText.Text = isHighRisk ? "High risk" : "App access";
-                    badgeText.FontFamily = new System.Windows.Media.FontFamily("Segoe UI");
-                    badgeText.FontSize = 11.5;
-                    badgeText.FontWeight = FontWeights.SemiBold;
-                    badgeText.Foreground = p.Brush(isHighRisk ? p.OnErrorContainer : p.OnSecondaryContainer);
-                    badgeRow.Children.Add(badgeText);
-
-                    badge.Child = badgeRow;
-                    DockPanel.SetDock(badge, Dock.Right);
-                    header.Children.Add(badge);
-
-                    StackPanel titleCol = new StackPanel();
-                    titleCol.VerticalAlignment = VerticalAlignment.Center;
-                    titleCol.Margin = new Thickness(0, 0, 10, 0);
-
+                    string appName = string.IsNullOrEmpty(displayName) ? appId : displayName;
                     TextBlock title = new TextBlock();
-                    title.Text = "Allow Antigravity to control this app?";
+                    title.Text = "Let Antigravity control " + appName + "?";
                     title.Foreground = p.Brush(p.OnSurface);
                     title.FontFamily = new System.Windows.Media.FontFamily("Segoe UI");
-                    title.FontSize = 15.5;
+                    title.FontSize = 17;
                     title.FontWeight = FontWeights.SemiBold;
                     title.TextWrapping = TextWrapping.Wrap;
-                    titleCol.Children.Add(title);
+                    title.VerticalAlignment = VerticalAlignment.Center;
 
-                    TextBlock subtitle = new TextBlock();
-                    subtitle.Text = "Per-application access request";
-                    subtitle.Foreground = p.Brush(p.OnSurfaceVariant);
-                    subtitle.FontFamily = new System.Windows.Media.FontFamily("Segoe UI");
-                    subtitle.FontSize = 12;
-                    subtitle.Margin = new Thickness(0, 2, 0, 0);
-                    titleCol.Children.Add(subtitle);
-
-                    header.Children.Add(titleCol);
+                    header.Children.Add(title);
                     stack.Children.Add(header);
 
-                    // Nested Material You App Info Card (CornerRadius 24)
+                    // App identity: icon, publisher and executable path
                     Border infoBox = new Border();
-                    infoBox.CornerRadius = new CornerRadius(24);
+                    infoBox.CornerRadius = new CornerRadius(10);
                     infoBox.Background = p.Brush(p.SurfaceHigh);
-                    infoBox.BorderBrush = p.Brush(p.OutlineVariant);
-                    infoBox.BorderThickness = new Thickness(1);
-                    infoBox.Padding = new Thickness(16);
+                    infoBox.Padding = new Thickness(14);
                     infoBox.Margin = new Thickness(0, 0, 0, 14);
 
                     DockPanel appRow = new DockPanel();
                     Border appIconTile = new Border();
-                    appIconTile.Width = 48;
-                    appIconTile.Height = 48;
-                    appIconTile.CornerRadius = new CornerRadius(16);
-                    appIconTile.Background = p.Brush(p.SurfaceNested);
+                    appIconTile.Width = 36;
+                    appIconTile.Height = 36;
                     appIconTile.Margin = new Thickness(0, 0, 14, 0);
                     appIconTile.VerticalAlignment = VerticalAlignment.Top;
 
@@ -174,8 +139,8 @@ namespace AgyComputerUse
                     {
                         System.Windows.Controls.Image appImg = new System.Windows.Controls.Image();
                         appImg.Source = appIconSrc;
-                        appImg.Width = 30;
-                        appImg.Height = 30;
+                        appImg.Width = 32;
+                        appImg.Height = 32;
                         appImg.HorizontalAlignment = HorizontalAlignment.Center;
                         appImg.VerticalAlignment = VerticalAlignment.Center;
                         RenderOptions.SetBitmapScalingMode(appImg, BitmapScalingMode.HighQuality);
@@ -185,44 +150,21 @@ namespace AgyComputerUse
                     appRow.Children.Add(appIconTile);
 
                     StackPanel details = new StackPanel();
-                    WrapPanel nameRow = new WrapPanel();
-                    nameRow.VerticalAlignment = VerticalAlignment.Center;
-
                     TextBlock appTitle = new TextBlock();
-                    appTitle.Text = string.IsNullOrEmpty(displayName) ? appId : displayName;
+                    appTitle.Text = appName;
                     appTitle.Foreground = p.Brush(p.OnSurface);
                     appTitle.FontFamily = new System.Windows.Media.FontFamily("Segoe UI");
                     appTitle.FontSize = 14.5;
                     appTitle.FontWeight = FontWeights.SemiBold;
-                    appTitle.VerticalAlignment = VerticalAlignment.Center;
-                    nameRow.Children.Add(appTitle);
+                    details.Children.Add(appTitle);
 
                     string rawPub = string.IsNullOrEmpty(publisher) ? "Unknown" : publisher;
                     bool isVerified = rawPub.IndexOf("(Verified)", StringComparison.OrdinalIgnoreCase) >= 0;
                     string cleanPub = rawPub.Replace("(Verified)", "").Trim();
                     if (string.IsNullOrEmpty(cleanPub)) cleanPub = rawPub;
 
-                    if (isVerified)
-                    {
-                        Border verChip = new Border();
-                        verChip.CornerRadius = new CornerRadius(10);
-                        verChip.Padding = new Thickness(8, 2, 8, 2);
-                        verChip.Margin = new Thickness(8, 0, 0, 0);
-                        verChip.Background = p.Brush(p.PrimaryContainer);
-                        verChip.VerticalAlignment = VerticalAlignment.Center;
-                        TextBlock verTxt = new TextBlock();
-                        verTxt.Text = "Verified";
-                        verTxt.FontFamily = new System.Windows.Media.FontFamily("Segoe UI");
-                        verTxt.FontSize = 11;
-                        verTxt.FontWeight = FontWeights.SemiBold;
-                        verTxt.Foreground = p.Brush(p.OnPrimaryContainer);
-                        verChip.Child = verTxt;
-                        nameRow.Children.Add(verChip);
-                    }
-                    details.Children.Add(nameRow);
-
                     TextBlock pubTxt = new TextBlock();
-                    pubTxt.Text = "Publisher: " + cleanPub;
+                    pubTxt.Text = isVerified ? cleanPub + ", verified publisher" : "Publisher: " + cleanPub;
                     pubTxt.Foreground = p.Brush(p.OnSurfaceVariant);
                     pubTxt.FontFamily = new System.Windows.Media.FontFamily("Segoe UI");
                     pubTxt.FontSize = 12;
@@ -231,67 +173,45 @@ namespace AgyComputerUse
 
                     if (!string.IsNullOrEmpty(exePath))
                     {
-                        Border pathChip = new Border();
-                        pathChip.CornerRadius = new CornerRadius(12);
-                        pathChip.Background = p.Brush(p.SurfaceNested);
-                        pathChip.Padding = new Thickness(10, 6, 10, 6);
-                        pathChip.Margin = new Thickness(0, 8, 0, 0);
-
                         TextBlock pathTxt = new TextBlock();
                         pathTxt.Text = exePath;
                         pathTxt.Foreground = p.Brush(p.OnSurfaceVariant);
                         pathTxt.FontFamily = new System.Windows.Media.FontFamily("Consolas");
                         pathTxt.FontSize = 11;
                         pathTxt.TextWrapping = TextWrapping.Wrap;
-                        pathChip.Child = pathTxt;
-                        details.Children.Add(pathChip);
+                        pathTxt.Margin = new Thickness(0, 6, 0, 0);
+                        details.Children.Add(pathTxt);
                     }
 
                     appRow.Children.Add(details);
                     infoBox.Child = appRow;
                     stack.Children.Add(infoBox);
 
-                    // Rounded permission callout (CornerRadius 18) with inline Esc pill
-                    Border noteCard = new Border();
-                    noteCard.CornerRadius = new CornerRadius(18);
-                    noteCard.Background = p.Brush(p.SurfaceNested);
-                    noteCard.Padding = new Thickness(14, 11, 14, 11);
-                    noteCard.Margin = new Thickness(0, 0, 0, 20);
-
+                    // What the permission covers and how to stop
                     TextBlock note = new TextBlock();
                     note.Foreground = p.Brush(p.OnSurfaceVariant);
                     note.FontFamily = new System.Windows.Media.FontFamily("Segoe UI");
-                    note.FontSize = 12;
-                    note.LineHeight = 18;
+                    note.FontSize = 13;
+                    note.LineHeight = 20;
+                    note.Margin = new Thickness(0, 0, 0, 22);
                     note.TextWrapping = TextWrapping.Wrap;
-                    note.Inlines.Add(new Run("Antigravity can view screenshots, read UI Automation elements, and send input to this app. Press physical "));
+                    note.Inlines.Add(new Run("It will be able to take screenshots of this app, read its interface, and send mouse and keyboard input. Press "));
 
-                    Border escInline = new Border();
-                    escInline.CornerRadius = new CornerRadius(9);
-                    escInline.Background = p.Brush(p.SecondaryContainer);
-                    escInline.Padding = new Thickness(7, 1, 7, 1);
-                    escInline.Margin = new Thickness(2, 0, 2, -2);
-                    TextBlock escInlineTxt = new TextBlock();
-                    escInlineTxt.Text = "Esc";
-                    escInlineTxt.FontFamily = new System.Windows.Media.FontFamily("Consolas");
-                    escInlineTxt.FontSize = 11;
-                    escInlineTxt.FontWeight = FontWeights.Bold;
-                    escInlineTxt.Foreground = p.Brush(p.OnSecondaryContainer);
-                    escInline.Child = escInlineTxt;
-                    note.Inlines.Add(new InlineUIContainer(escInline));
+                    Run escRun = new Run("Esc");
+                    escRun.FontWeight = FontWeights.SemiBold;
+                    escRun.Foreground = p.Brush(p.OnSurface);
+                    note.Inlines.Add(escRun);
+                    note.Inlines.Add(new Run(" on your keyboard at any time to stop."));
+                    stack.Children.Add(note);
 
-                    note.Inlines.Add(new Run(" at any time to stop immediately."));
-                    noteCard.Child = note;
-                    stack.Children.Add(noteCard);
-
-                    // Action Buttons Row: M3 Stadium Pill Buttons (Outlined -> Filled Tonal -> Filled Primary)
+                    // Action buttons, from least to most permission
                     StackPanel btnRow = new StackPanel();
                     btnRow.Orientation = Orientation.Horizontal;
                     btnRow.HorizontalAlignment = HorizontalAlignment.Right;
 
                     System.Windows.Media.Color tint = p.IsLight ? Colors.Black : Colors.White;
 
-                    Button denyBtn = MaterialTheme.CreatePillButton(
+                    Button denyBtn = MaterialTheme.CreateButton(
                         "Deny",
                         p.Surface,
                         p.OnSurface,
@@ -302,7 +222,7 @@ namespace AgyComputerUse
                     denyBtn.Click += delegate { action = "decline"; persist = "session"; dlg.Close(); };
                     btnRow.Children.Add(denyBtn);
 
-                    Button sessionBtn = MaterialTheme.CreatePillButton(
+                    Button sessionBtn = MaterialTheme.CreateButton(
                         "Allow once",
                         p.SecondaryContainer,
                         p.OnSecondaryContainer,
@@ -316,7 +236,7 @@ namespace AgyComputerUse
 
                     if (allowPersistent)
                     {
-                        Button alwaysBtn = MaterialTheme.CreatePillButton(
+                        Button alwaysBtn = MaterialTheme.CreateButton(
                             "Always allow",
                             p.Primary,
                             p.OnPrimary,

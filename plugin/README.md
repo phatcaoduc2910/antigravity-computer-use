@@ -15,7 +15,7 @@ Native Windows desktop automation plugin for Antigravity.
    - Captures occluded windows via `PrintWindow(PW_RENDERFULLCONTENT)` with DWM frame cropping and exact DPI coordinate mapping.
    - Builds indexed UI Automation (`UIAutomationClient`) trees with batched `CacheRequest` and automatic password redaction (`[password]`).
    - Enforces a native product blocklist (terminals, password managers, antivirus/EDR consoles, UAC/Lock screen, elevated targets, `Win`/`Meta` keys, and Antigravity self-automation).
-   - Displays a click-through WPF glow border and animated cursor paired with an interactive, draggable Material You floating mini-dock (`WDA_EXCLUDEFROMCAPTURE`, automatic z-order repinning, temporary click pass-through if a target coordinate lies underneath, live action feed drawer, mouse-yield toggle, and post-turn idle hold).
+   - Displays a click-through WPF screen border and animated cursor paired with an interactive, draggable floating mini-dock (`WDA_EXCLUDEFROMCAPTURE`, automatic z-order repinning, temporary click pass-through if a target coordinate lies underneath, live action feed drawer, mouse-yield toggle, and post-turn idle hold).
    - Runs a dedicated `WH_KEYBOARD_LL` and `WH_MOUSE_LL` monitor: pressing physical `Esc` or clicking **Stop** on the mini-dock stops automation immediately (exit code `130`), and physical user mouse movement (`person_moved_the_pointer`) or keyboard/click input pauses further injected actions until the next observation.
    - Prompts with a native WPF approval dialog (showing app icon, Authenticode publisher, and risk badge) before first access to an unapproved application.
 4. **Stop Hook (`hooks.json`, `server/stop-hook.mjs`)**

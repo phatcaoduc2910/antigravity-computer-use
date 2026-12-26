@@ -11,24 +11,16 @@ namespace AgyComputerUse
         public bool IsLight;
         public Color Surface;
         public Color SurfaceHigh;
-        public Color SurfaceNested;
         public Color OnSurface;
         public Color OnSurfaceVariant;
         public Color Primary;
         public Color OnPrimary;
-        public Color PrimaryContainer;
-        public Color OnPrimaryContainer;
         public Color SecondaryContainer;
         public Color OnSecondaryContainer;
-        public Color Tertiary;
+        public Color Success;
         public Color OutlineVariant;
         public Color ErrorContainer;
         public Color OnErrorContainer;
-        public Color ErrorDot;
-        public Color FrameStart;
-        public Color FrameMid;
-        public Color FrameEnd;
-        public Color FrameGlow;
         public Color ShadowColor;
         public double ShadowOpacity;
 
@@ -39,14 +31,17 @@ namespace AgyComputerUse
             return b;
         }
 
+        // Colors sampled from the Antigravity logo
         public LinearGradientBrush CreateFrameGradient()
         {
             LinearGradientBrush grad = new LinearGradientBrush();
             grad.StartPoint = new Point(0, 0);
             grad.EndPoint = new Point(1, 1);
-            grad.GradientStops.Add(new GradientStop(FrameStart, 0.0));
-            grad.GradientStops.Add(new GradientStop(FrameMid, 0.52));
-            grad.GradientStops.Add(new GradientStop(FrameEnd, 1.0));
+            grad.GradientStops.Add(new GradientStop(Color.FromRgb(49, 134, 255), 0.0));
+            grad.GradientStops.Add(new GradientStop(Color.FromRgb(69, 179, 156), 0.25));
+            grad.GradientStops.Add(new GradientStop(Color.FromRgb(232, 187, 58), 0.5));
+            grad.GradientStops.Add(new GradientStop(Color.FromRgb(251, 99, 80), 0.75));
+            grad.GradientStops.Add(new GradientStop(Color.FromRgb(49, 134, 255), 1.0));
             grad.Freeze();
             return grad;
         }
@@ -118,70 +113,52 @@ namespace AgyComputerUse
         public static MaterialPalette BuildFromHue(double hue, bool isLight)
         {
             double h = ((hue % 360.0) + 360.0) % 360.0;
-            double hMid = (h - 20.0 + 360.0) % 360.0;
-            double hTert = (h + 44.0) % 360.0;
 
             MaterialPalette p = new MaterialPalette();
             p.IsLight = isLight;
 
             if (!isLight)
             {
-                p.Surface = HslToColor(h, 0.18, 0.14);
-                p.SurfaceHigh = HslToColor(h, 0.18, 0.18);
-                p.SurfaceNested = HslToColor(h, 0.20, 0.11);
-                p.OnSurface = HslToColor(h, 0.30, 0.92);
-                p.OnSurfaceVariant = HslToColor(h, 0.22, 0.77);
+                p.Surface = Color.FromRgb(24, 25, 27);
+                p.SurfaceHigh = Color.FromRgb(34, 35, 38);
+                p.OnSurface = Color.FromRgb(236, 236, 238);
+                p.OnSurfaceVariant = Color.FromRgb(162, 165, 171);
 
-                p.Primary = HslToColor(h, 0.82, 0.80);
-                p.OnPrimary = HslToColor(h, 0.78, 0.20);
-                p.PrimaryContainer = HslToColor(h, 0.56, 0.28);
-                p.OnPrimaryContainer = HslToColor(h, 0.85, 0.91);
+                p.Primary = HslToColor(h, 0.90, 0.73);
+                p.OnPrimary = HslToColor(h, 0.65, 0.13);
 
-                p.SecondaryContainer = HslToColor(h, 0.22, 0.26);
-                p.OnSecondaryContainer = HslToColor(h, 0.48, 0.90);
+                p.SecondaryContainer = Color.FromRgb(45, 47, 51);
+                p.OnSecondaryContainer = Color.FromRgb(236, 236, 238);
 
-                p.Tertiary = HslToColor(hTert, 0.70, 0.82);
-                p.OutlineVariant = HslToColor(h, 0.16, 0.30);
+                p.Success = Color.FromRgb(98, 201, 138);
+                p.OutlineVariant = Color.FromRgb(58, 60, 65);
 
-                p.ErrorContainer = Color.FromRgb(96, 20, 16);
-                p.OnErrorContainer = Color.FromRgb(249, 222, 220);
-                p.ErrorDot = Color.FromRgb(242, 184, 181);
+                p.ErrorContainer = Color.FromRgb(59, 34, 32);
+                p.OnErrorContainer = Color.FromRgb(255, 138, 127);
 
-                p.FrameStart = p.Primary;
-                p.FrameMid = HslToColor(hMid, 0.82, 0.76);
-                p.FrameEnd = p.Tertiary;
-                p.FrameGlow = Color.FromArgb(120, p.Primary.R, p.Primary.G, p.Primary.B);
                 p.ShadowColor = Colors.Black;
                 p.ShadowOpacity = 0.52;
             }
             else
             {
-                p.Surface = HslToColor(h, 0.42, 0.965);
-                p.SurfaceHigh = HslToColor(h, 0.40, 0.935);
-                p.SurfaceNested = Colors.White;
-                p.OnSurface = HslToColor(h, 0.16, 0.12);
-                p.OnSurfaceVariant = HslToColor(h, 0.14, 0.32);
+                p.Surface = Colors.White;
+                p.SurfaceHigh = Color.FromRgb(244, 245, 246);
+                p.OnSurface = Color.FromRgb(27, 28, 30);
+                p.OnSurfaceVariant = Color.FromRgb(93, 97, 103);
 
-                p.Primary = HslToColor(h, 0.72, 0.43);
+                p.Primary = HslToColor(h, 0.80, 0.40);
                 p.OnPrimary = Colors.White;
-                p.PrimaryContainer = HslToColor(h, 0.82, 0.90);
-                p.OnPrimaryContainer = HslToColor(h, 0.78, 0.16);
 
-                p.SecondaryContainer = HslToColor(h, 0.44, 0.90);
-                p.OnSecondaryContainer = HslToColor(h, 0.40, 0.20);
+                p.SecondaryContainer = Color.FromRgb(233, 235, 237);
+                p.OnSecondaryContainer = Color.FromRgb(27, 28, 30);
 
-                p.Tertiary = HslToColor(hTert, 0.56, 0.42);
-                p.OutlineVariant = HslToColor(h, 0.24, 0.81);
+                p.Success = Color.FromRgb(28, 135, 71);
+                p.OutlineVariant = Color.FromRgb(213, 216, 220);
 
-                p.ErrorContainer = Color.FromRgb(249, 222, 220);
-                p.OnErrorContainer = Color.FromRgb(140, 29, 24);
-                p.ErrorDot = Color.FromRgb(179, 38, 30);
+                p.ErrorContainer = Color.FromRgb(253, 236, 234);
+                p.OnErrorContainer = Color.FromRgb(197, 40, 28);
 
-                p.FrameStart = p.Primary;
-                p.FrameMid = HslToColor(hMid, 0.72, 0.48);
-                p.FrameEnd = p.Tertiary;
-                p.FrameGlow = Color.FromArgb(95, p.Primary.R, p.Primary.G, p.Primary.B);
-                p.ShadowColor = HslToColor(h, 0.35, 0.14);
+                p.ShadowColor = Colors.Black;
                 p.ShadowOpacity = 0.24;
             }
 
@@ -197,7 +174,7 @@ namespace AgyComputerUse
             return Color.FromRgb(r, g, b);
         }
 
-        public static Button CreatePillButton(
+        public static Button CreateButton(
             string text,
             Color bg,
             Color fg,
@@ -208,10 +185,10 @@ namespace AgyComputerUse
         {
             Button btn = new Button();
             btn.Content = text;
-            btn.Padding = new Thickness(18, 9, 18, 9);
-            btn.MinHeight = 38;
+            btn.Padding = new Thickness(16, 7, 16, 7);
+            btn.MinHeight = 36;
             btn.FontFamily = new FontFamily("Segoe UI");
-            btn.FontSize = 12.5;
+            btn.FontSize = 13;
             btn.FontWeight = FontWeights.SemiBold;
             btn.Foreground = new SolidColorBrush(fg);
             btn.Background = new SolidColorBrush(bg);
@@ -223,8 +200,8 @@ namespace AgyComputerUse
             ControlTemplate tpl = new ControlTemplate(typeof(Button));
 
             FrameworkElementFactory bd = new FrameworkElementFactory(typeof(Border));
-            bd.Name = "PillBorder";
-            bd.SetValue(Border.CornerRadiusProperty, new CornerRadius(20));
+            bd.Name = "ButtonBorder";
+            bd.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
             bd.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Button.BackgroundProperty));
             bd.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Button.BorderBrushProperty));
             bd.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Button.BorderThicknessProperty));
@@ -243,7 +220,7 @@ namespace AgyComputerUse
             Trigger hoverTrigger = new Trigger();
             hoverTrigger.Property = UIElement.IsMouseOverProperty;
             hoverTrigger.Value = true;
-            hoverTrigger.Setters.Add(new Setter(Border.BackgroundProperty, hoverBrush, "PillBorder"));
+            hoverTrigger.Setters.Add(new Setter(Border.BackgroundProperty, hoverBrush, "ButtonBorder"));
             tpl.Triggers.Add(hoverTrigger);
 
             SolidColorBrush pressBrush = new SolidColorBrush(pressBg);
@@ -251,7 +228,7 @@ namespace AgyComputerUse
             Trigger pressTrigger = new Trigger();
             pressTrigger.Property = System.Windows.Controls.Primitives.ButtonBase.IsPressedProperty;
             pressTrigger.Value = true;
-            pressTrigger.Setters.Add(new Setter(Border.BackgroundProperty, pressBrush, "PillBorder"));
+            pressTrigger.Setters.Add(new Setter(Border.BackgroundProperty, pressBrush, "ButtonBorder"));
             tpl.Triggers.Add(pressTrigger);
 
             btn.Template = tpl;

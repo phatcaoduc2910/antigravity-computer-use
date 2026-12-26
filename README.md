@@ -10,7 +10,7 @@ Plugin điều khiển ứng dụng desktop Windows cho Antigravity, sử dụng
   - Chụp cửa sổ nền/bị che bằng `PrintWindow(PW_RENDERFULLCONTENT)` kèm cắt viền DWM và ánh xạ tọa độ DPI.
   - Quét cây UI Automation (`UIAutomationClient`) có đánh số phần tử, tự động che trường mật khẩu thành `[password]`.
 - **Giao diện trực quan và kiểm soát an toàn**:
-  - Lớp phủ WPF xuyên click kết hợp **cửa sổ nổi thu gọn Material You (Floating Mini-Dock)** có thể kéo vị trí, chuyển đổi mượt (`220ms`) giữa thanh gọn (`356x76`) và bảng mở rộng nhật ký thao tác (`356x236`), luôn ẩn khỏi ảnh chụp (`WDA_EXCLUDEFROMCAPTURE`), tự ghim lại lớp trên cùng nếu Windows làm tụt z-order (`repin_dock`), tự bật xuyên click tạm thời nếu mục tiêu nằm ngay bên dưới, và giữ thông báo hoàn tất ngắn sau `turn_ended` (`AGY_CUA_DOCK_IDLE_MS`, mặc định `8000ms`).
+  - Lớp phủ WPF xuyên click kết hợp **cửa sổ nổi thu gọn (Floating Mini-Dock)** có thể kéo vị trí, chuyển đổi mượt (`220ms`) giữa thanh gọn (`356x64`) và bảng mở rộng nhật ký thao tác (`356x222`), luôn ẩn khỏi ảnh chụp (`WDA_EXCLUDEFROMCAPTURE`), tự ghim lại lớp trên cùng nếu Windows làm tụt z-order (`repin_dock`), tự bật xuyên click tạm thời nếu mục tiêu nằm ngay bên dưới, và giữ thông báo hoàn tất ngắn sau `turn_ended` (`AGY_CUA_DOCK_IDLE_MS`, mặc định `8000ms`).
   - **Nhường chuột người dùng (`person_moved_the_pointer`)**: hook `WH_MOUSE_LL` phát hiện người dùng di chuột vật lý (>= `28px`) và tự tạm dừng AI ngay lập tức cho đến khi chụp quan sát lại (bật/tắt nhanh ngay trên bảng mở rộng hoặc qua `cua.setMouseYield(bool)`).
   - Hộp thoại xin quyền từng ứng dụng trước lần truy cập đầu tiên (hiển thị icon app, trạng thái chữ ký Authenticode, mức rủi ro, tùy chọn `Allow once` / `Always allow` / `Deny`).
   - Phím cứng **Esc** hoặc nút **Stop** trên cửa sổ nổi dừng ngay lập tức (exit code `130`).
@@ -105,7 +105,7 @@ git pull
 node build.mjs -InstallPlugin
 ```
 
-Lệnh trên sẽ tự động biên dịch lại helper native (giao diện Material You) và ghi đè `plugin/rules/AGENTS.md` vào plugin đã cài.
+Lệnh trên sẽ tự động biên dịch lại helper native và ghi đè `plugin/rules/AGENTS.md` vào plugin đã cài.
 
 Nếu máy đó có quy tắc định tuyến cũ trong `~/.gemini/config/GEMINI.md` (ví dụ ép `chrome-task-control` / `windows-mcp`), thay đoạn rule cũ bằng mục sau để đồng bộ ưu tiên giữa `antigravity-browser` và `antigravity-computer-use`:
 

@@ -17,15 +17,14 @@ namespace AgyComputerUse
     internal sealed class FloatingDockWindow
     {
         private const double DockWidth = 356.0;
-        private const double CompactHeight = 76.0;
-        private const double ExpandedHeight = 236.0;
+        private const double CompactHeight = 64.0;
+        private const double ExpandedHeight = 222.0;
         private const double ScreenMargin = 20.0;
         private const int MaxFeedEntries = 5;
         private const int DefaultIdleHoldMs = 8000;
 
         private readonly Window _window;
         private readonly Border _card;
-        private readonly Border _iconWrap;
         private readonly Ellipse _statusDot;
         private readonly TextBlock _titleText;
         private readonly TextBlock _subtitleText;
@@ -37,8 +36,10 @@ namespace AgyComputerUse
         private readonly Border _drawerDivider;
         private readonly StackPanel _feedStack;
         private readonly Button _yieldToggleBtn;
-        private readonly TextBlock _captureBadgeText;
-        private readonly Border _captureBadge;
+        private readonly Border _yieldTrack;
+        private readonly Ellipse _yieldThumb;
+        private readonly TextBlock _yieldLabel;
+        private readonly TextBlock _captureNote;
 
         private readonly DispatcherTimer _repinTimer;
         private readonly DispatcherTimer _idleHideTimer;
@@ -97,14 +98,14 @@ namespace AgyComputerUse
             outer.Margin = new Thickness(14);
 
             _card = new Border();
-            _card.CornerRadius = new CornerRadius(24);
+            _card.CornerRadius = new CornerRadius(14);
             _card.BorderThickness = new Thickness(1);
-            _card.Padding = new Thickness(12, 10, 12, 10);
+            _card.Padding = new Thickness(14, 5, 10, 10);
             _card.SnapsToDevicePixels = true;
-            _card.ClipToBounds = true;
 
             DockPanel layout = new DockPanel();
             layout.LastChildFill = true;
+            layout.ClipToBounds = true;
 
             // Header row (always visible in both compact and expanded states)
             Grid header = new Grid();
@@ -122,32 +123,23 @@ namespace AgyComputerUse
 
             // Brand icon + live indicator dot
             Grid iconHost = new Grid();
-            iconHost.Width = 38;
-            iconHost.Height = 38;
+            iconHost.Width = 32;
+            iconHost.Height = 30;
             iconHost.Margin = new Thickness(0, 0, 10, 0);
             iconHost.VerticalAlignment = VerticalAlignment.Center;
-
-            _iconWrap = new Border();
-            _iconWrap.Width = 36;
-            _iconWrap.Height = 36;
-            _iconWrap.CornerRadius = new CornerRadius(18);
-            _iconWrap.HorizontalAlignment = HorizontalAlignment.Left;
-            _iconWrap.VerticalAlignment = VerticalAlignment.Center;
 
             BitmapImage agyIcon = OverlayController.LoadEmbeddedAntigravityIcon();
             if (agyIcon != null)
             {
                 Image img = new Image();
                 img.Source = agyIcon;
-                img.Width = 22;
-                img.Height = 22;
-                img.HorizontalAlignment = HorizontalAlignment.Center;
+                img.Width = 26;
+                img.Height = 26;
+                img.HorizontalAlignment = HorizontalAlignment.Left;
                 img.VerticalAlignment = VerticalAlignment.Center;
                 RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
-                _iconWrap.Child = img;
+                iconHost.Children.Add(img);
             }
-            iconHost.Children.Add(_iconWrap);
-
             _statusDot = new Ellipse();
             _statusDot.Width = 10;
             _statusDot.Height = 10;
@@ -168,7 +160,7 @@ namespace AgyComputerUse
             _titleText = new TextBlock();
             _titleText.Text = "Antigravity";
             _titleText.FontFamily = new FontFamily("Segoe UI");
-            _titleText.FontSize = 12.5;
+            _titleText.FontSize = 13;
             _titleText.FontWeight = FontWeights.SemiBold;
             _titleText.TextTrimming = TextTrimming.CharacterEllipsis;
             titleCol.Children.Add(_titleText);
@@ -176,7 +168,7 @@ namespace AgyComputerUse
             _subtitleText = new TextBlock();
             _subtitleText.Text = "Controlling Windows desktop";
             _subtitleText.FontFamily = new FontFamily("Segoe UI");
-            _subtitleText.FontSize = 11;
+            _subtitleText.FontSize = 12;
             _subtitleText.Margin = new Thickness(0, 1, 0, 0);
             _subtitleText.TextTrimming = TextTrimming.CharacterEllipsis;
             titleCol.Children.Add(_subtitleText);
@@ -190,10 +182,9 @@ namespace AgyComputerUse
             controls.VerticalAlignment = VerticalAlignment.Center;
 
             _expandIcon = new TextBlock();
-            _expandIcon.Text = "\u25BE";
-            _expandIcon.FontFamily = new FontFamily("Segoe UI");
-            _expandIcon.FontSize = 12;
-            _expandIcon.FontWeight = FontWeights.Bold;
+            _expandIcon.Text = "\uE70D";
+            _expandIcon.FontFamily = new FontFamily("Segoe MDL2 Assets");
+            _expandIcon.FontSize = 10;
             _expandIcon.VerticalAlignment = VerticalAlignment.Center;
             _expandIcon.HorizontalAlignment = HorizontalAlignment.Center;
 
@@ -205,7 +196,7 @@ namespace AgyComputerUse
             };
             controls.Children.Add(_expandButton);
 
-            _stopButton = CreateCompactPillButton("Stop", "Stop immediately (Esc)");
+            _stopButton = CreateCompactButton("Stop", "Stop immediately (Esc)");
             _stopButton.Click += delegate
             {
                 if (_onStopRequested != null) _onStopRequested();
@@ -213,10 +204,9 @@ namespace AgyComputerUse
             controls.Children.Add(_stopButton);
 
             TextBlock dismissGlyph = new TextBlock();
-            dismissGlyph.Text = "\u2715";
-            dismissGlyph.FontFamily = new FontFamily("Segoe UI");
+            dismissGlyph.Text = "\uE711";
+            dismissGlyph.FontFamily = new FontFamily("Segoe MDL2 Assets");
             dismissGlyph.FontSize = 11;
-            dismissGlyph.FontWeight = FontWeights.Bold;
             _dismissButton = CreateSmallIconButton(dismissGlyph, "Dismiss");
             _dismissButton.Visibility = Visibility.Collapsed;
             _dismissButton.Click += delegate
@@ -255,9 +245,31 @@ namespace AgyComputerUse
             footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-            _yieldToggleBtn = CreateCompactPillButton("Yield mouse: ON", "Pause AI automatically when you move the mouse");
-            _yieldToggleBtn.FontSize = 10.5;
-            _yieldToggleBtn.Padding = new Thickness(10, 4, 10, 4);
+            _yieldTrack = new Border();
+            _yieldTrack.Width = 28;
+            _yieldTrack.Height = 16;
+            _yieldTrack.CornerRadius = new CornerRadius(8);
+            _yieldTrack.BorderThickness = new Thickness(1);
+            _yieldTrack.Margin = new Thickness(0, 0, 8, 0);
+            _yieldThumb = new Ellipse();
+            _yieldThumb.Width = 8;
+            _yieldThumb.Height = 8;
+            _yieldThumb.Margin = new Thickness(3, 0, 3, 0);
+            _yieldTrack.Child = _yieldThumb;
+
+            _yieldLabel = new TextBlock();
+            _yieldLabel.Text = "Yield mouse";
+            _yieldLabel.VerticalAlignment = VerticalAlignment.Center;
+
+            StackPanel yieldRow = new StackPanel();
+            yieldRow.Orientation = Orientation.Horizontal;
+            yieldRow.Children.Add(_yieldTrack);
+            yieldRow.Children.Add(_yieldLabel);
+
+            _yieldToggleBtn = CreateCompactButton(yieldRow, "Pause AI automatically when you move the mouse");
+            _yieldToggleBtn.Background = Brushes.Transparent;
+            _yieldToggleBtn.FontWeight = FontWeights.Normal;
+            _yieldToggleBtn.Padding = new Thickness(0, 4, 8, 4);
             _yieldToggleBtn.MinHeight = 24;
             _yieldToggleBtn.Click += delegate
             {
@@ -268,19 +280,14 @@ namespace AgyComputerUse
             Grid.SetColumn(_yieldToggleBtn, 0);
             footer.Children.Add(_yieldToggleBtn);
 
-            _captureBadge = new Border();
-            _captureBadge.CornerRadius = new CornerRadius(10);
-            _captureBadge.Padding = new Thickness(8, 3, 8, 3);
-            _captureBadge.VerticalAlignment = VerticalAlignment.Center;
-
-            _captureBadgeText = new TextBlock();
-            _captureBadgeText.Text = "Hidden from capture";
-            _captureBadgeText.FontFamily = new FontFamily("Segoe UI");
-            _captureBadgeText.FontSize = 10;
-            _captureBadgeText.FontWeight = FontWeights.Medium;
-            _captureBadge.Child = _captureBadgeText;
-            Grid.SetColumn(_captureBadge, 2);
-            footer.Children.Add(_captureBadge);
+            _captureNote = new TextBlock();
+            _captureNote.Text = "Hidden from capture";
+            _captureNote.FontFamily = new FontFamily("Segoe UI");
+            _captureNote.FontSize = 11;
+            _captureNote.Margin = new Thickness(0, 0, 4, 0);
+            _captureNote.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(_captureNote, 2);
+            footer.Children.Add(_captureNote);
 
             Grid.SetRow(footer, 2);
             _drawerPanel.Children.Add(footer);
@@ -391,8 +398,8 @@ namespace AgyComputerUse
 
             ControlTemplate tpl = new ControlTemplate(typeof(Button));
             FrameworkElementFactory bd = new FrameworkElementFactory(typeof(Border));
-            bd.Name = "CircleBg";
-            bd.SetValue(Border.CornerRadiusProperty, new CornerRadius(14));
+            bd.Name = "ButtonBg";
+            bd.SetValue(Border.CornerRadiusProperty, new CornerRadius(7));
             bd.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Button.BackgroundProperty));
             FrameworkElementFactory cp = new FrameworkElementFactory(typeof(ContentPresenter));
             cp.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
@@ -403,15 +410,15 @@ namespace AgyComputerUse
             return btn;
         }
 
-        private static Button CreateCompactPillButton(string label, string tooltip)
+        private static Button CreateCompactButton(object content, string tooltip)
         {
             Button btn = new Button();
-            btn.Content = label;
+            btn.Content = content;
             btn.ToolTip = tooltip;
             btn.Padding = new Thickness(12, 5, 12, 5);
             btn.MinHeight = 28;
             btn.FontFamily = new FontFamily("Segoe UI");
-            btn.FontSize = 11.5;
+            btn.FontSize = 12;
             btn.FontWeight = FontWeights.SemiBold;
             btn.BorderThickness = new Thickness(0);
             btn.Cursor = Cursors.Hand;
@@ -420,8 +427,8 @@ namespace AgyComputerUse
 
             ControlTemplate tpl = new ControlTemplate(typeof(Button));
             FrameworkElementFactory bd = new FrameworkElementFactory(typeof(Border));
-            bd.Name = "PillBg";
-            bd.SetValue(Border.CornerRadiusProperty, new CornerRadius(14));
+            bd.Name = "ButtonBg";
+            bd.SetValue(Border.CornerRadiusProperty, new CornerRadius(7));
             bd.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Button.BackgroundProperty));
             bd.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Button.PaddingProperty));
             FrameworkElementFactory cp = new FrameworkElementFactory(typeof(ContentPresenter));
@@ -453,36 +460,34 @@ namespace AgyComputerUse
             if (p == null) return;
             _palette = p;
 
-            Color cardBg = Color.FromArgb(p.IsLight ? (byte)246 : (byte)242, p.SurfaceHigh.R, p.SurfaceHigh.G, p.SurfaceHigh.B);
+            Color cardBg = Color.FromArgb(p.IsLight ? (byte)250 : (byte)248, p.Surface.R, p.Surface.G, p.Surface.B);
             _card.Background = new SolidColorBrush(cardBg);
             _card.BorderBrush = p.Brush(p.OutlineVariant);
             _card.Effect = new DropShadowEffect
             {
                 Color = p.ShadowColor,
-                BlurRadius = 22,
-                ShadowDepth = 6,
+                BlurRadius = 14,
+                ShadowDepth = 2,
                 Opacity = p.ShadowOpacity
             };
 
-            _iconWrap.Background = p.Brush(p.PrimaryContainer);
             _statusDot.Stroke = new SolidColorBrush(cardBg);
             UpdateStatusDotColor();
 
             _titleText.Foreground = p.Brush(p.OnSurface);
             _subtitleText.Foreground = p.Brush(p.OnSurfaceVariant);
 
-            _expandButton.Background = p.Brush(p.SecondaryContainer);
-            _expandIcon.Foreground = p.Brush(p.OnSecondaryContainer);
+            _expandButton.Background = Brushes.Transparent;
+            _expandIcon.Foreground = p.Brush(p.OnSurfaceVariant);
 
             _stopButton.Background = p.Brush(p.ErrorContainer);
             _stopButton.Foreground = p.Brush(p.OnErrorContainer);
 
-            _dismissButton.Background = p.Brush(p.SecondaryContainer);
-            _dismissButton.Foreground = p.Brush(p.OnSecondaryContainer);
+            _dismissButton.Background = Brushes.Transparent;
+            _dismissButton.Foreground = p.Brush(p.OnSurfaceVariant);
 
             _drawerDivider.Background = p.Brush(p.OutlineVariant);
-            _captureBadge.Background = p.Brush(p.SurfaceNested);
-            _captureBadgeText.Foreground = p.Brush(p.OnSurfaceVariant);
+            _captureNote.Foreground = p.Brush(p.OnSurfaceVariant);
 
             RefreshYieldBadge();
             RenderFeed();
@@ -497,7 +502,7 @@ namespace AgyComputerUse
             }
             else if (_isIdleCompleted)
             {
-                _statusDot.Fill = _palette.Brush(_palette.Tertiary);
+                _statusDot.Fill = _palette.Brush(_palette.Success);
             }
             else
             {
@@ -509,17 +514,12 @@ namespace AgyComputerUse
         {
             if (_palette == null) return;
             bool on = InputMonitor.IsMouseYieldEnabled;
-            _yieldToggleBtn.Content = on ? "Yield mouse: ON" : "Yield mouse: OFF";
-            if (on)
-            {
-                _yieldToggleBtn.Background = _palette.Brush(_palette.PrimaryContainer);
-                _yieldToggleBtn.Foreground = _palette.Brush(_palette.OnPrimaryContainer);
-            }
-            else
-            {
-                _yieldToggleBtn.Background = _palette.Brush(_palette.SecondaryContainer);
-                _yieldToggleBtn.Foreground = _palette.Brush(_palette.OnSecondaryContainer);
-            }
+            _yieldTrack.Background = on ? _palette.Brush(_palette.Primary) : Brushes.Transparent;
+            _yieldTrack.BorderBrush = _palette.Brush(on ? _palette.Primary : _palette.OnSurfaceVariant);
+            _yieldThumb.Fill = _palette.Brush(on ? _palette.OnPrimary : _palette.OnSurfaceVariant);
+            _yieldThumb.HorizontalAlignment = on ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+            _yieldToggleBtn.Foreground = _palette.Brush(_palette.OnSurface);
+            System.Windows.Automation.AutomationProperties.SetName(_yieldToggleBtn, on ? "Yield mouse: on" : "Yield mouse: off");
         }
 
         public void ShowActive(string targetLabel, MaterialPalette palette)
@@ -660,7 +660,7 @@ namespace AgyComputerUse
         public void SetExpanded(bool expanded, bool animate)
         {
             _expanded = expanded;
-            _expandIcon.Text = expanded ? "\u25B4" : "\u25BE";
+            _expandIcon.Text = expanded ? "\uE70E" : "\uE70D";
             _drawerPanel.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
             if (expanded) RenderFeed();
 
@@ -752,7 +752,7 @@ namespace AgyComputerUse
                 TextBlock empty = new TextBlock();
                 empty.Text = "No actions recorded in this turn yet.";
                 empty.FontFamily = new FontFamily("Segoe UI");
-                empty.FontSize = 11;
+                empty.FontSize = 12;
                 empty.Foreground = _palette.Brush(_palette.OnSurfaceVariant);
                 empty.Margin = new Thickness(2, 4, 2, 4);
                 _feedStack.Children.Add(empty);
@@ -764,7 +764,7 @@ namespace AgyComputerUse
                 TextBlock row = new TextBlock();
                 row.Text = _recentActions[i];
                 row.FontFamily = new FontFamily("Consolas");
-                row.FontSize = 10.5;
+                row.FontSize = 11;
                 row.Margin = new Thickness(2, 2, 2, 2);
                 row.TextTrimming = TextTrimming.CharacterEllipsis;
                 row.Foreground = i == 0 ? _palette.Brush(_palette.OnSurface) : _palette.Brush(_palette.OnSurfaceVariant);

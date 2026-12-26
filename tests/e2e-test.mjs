@@ -183,7 +183,7 @@ async function run() {
       timeout: 10000,
       windowsHide: true,
     });
-    console.log("[PASS] Native WPF overlay + Material You floating mini-dock self-tests");
+    console.log("[PASS] Native WPF overlay + floating mini-dock self-tests");
 
     // 2. Test Stop hook script JSON output
     const hookOut = execFileSync(process.execPath, [stopHookScript], {

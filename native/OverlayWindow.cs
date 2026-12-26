@@ -120,15 +120,12 @@ namespace AgyComputerUse
             Grid root = new Grid();
             root.IsHitTestVisible = false;
 
-            // Material You rounded screen frame with soft tonal breathing glow
+            // Screen frame in the logo colors, breathing while the agent has control
             _borderFrame = new Border();
-            _borderFrame.BorderThickness = new Thickness(5);
-            _borderFrame.CornerRadius = new CornerRadius(28);
-            _borderFrame.Margin = new Thickness(6);
-            _borderFrame.Opacity = 0.82;
+            _borderFrame.BorderThickness = new Thickness(3);
             root.Children.Add(_borderFrame);
 
-            // Animated Material You rounded cursor + expanding tonal ripple
+            // Animated cursor with an expanding click ripple
             _cursorCanvas = new Canvas();
             _cursorCanvas.IsHitTestVisible = false;
 
@@ -161,7 +158,7 @@ namespace AgyComputerUse
 
             ApplyPalette(MaterialTheme.LoadCurrent());
 
-            DoubleAnimation breath = new DoubleAnimation(0.46, 0.90, new Duration(TimeSpan.FromSeconds(1.8)));
+            DoubleAnimation breath = new DoubleAnimation(0.6, 1.0, new Duration(TimeSpan.FromSeconds(1.8)));
             breath.AutoReverse = true;
             breath.RepeatBehavior = RepeatBehavior.Forever;
             breath.EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut };
@@ -203,15 +200,7 @@ namespace AgyComputerUse
         private void ApplyPalette(MaterialPalette p)
         {
             if (p == null) return;
-            LinearGradientBrush frameGrad = p.CreateFrameGradient();
-            _borderFrame.BorderBrush = frameGrad;
-            _borderFrame.Effect = new DropShadowEffect
-            {
-                Color = p.Primary,
-                BlurRadius = 24,
-                ShadowDepth = 0,
-                Opacity = p.IsLight ? 0.45 : 0.62
-            };
+            _borderFrame.BorderBrush = p.CreateFrameGradient();
 
             _rippleRing.Stroke = p.Brush(p.Primary);
             _rippleRing.Fill = new SolidColorBrush(Color.FromArgb(64, p.Primary.R, p.Primary.G, p.Primary.B));

@@ -34,7 +34,7 @@ Two frozen global APIs are preloaded in every `js` REPL cell: `cua` (high-level 
 - `await app.activate()` -> restores and foregrounds the window.
 
 ### Floating Mini-Dock & Mouse Yield
-- `await cua.setDockMode("compact" | "expanded" | "hidden")` -> switches the floating Material You status/control dock between compact strip (`356x76`), expanded live action drawer (`356x236`), or hidden.
+- `await cua.setDockMode("compact" | "expanded" | "hidden")` -> switches the floating status/control dock between compact strip (`356x64`), expanded live action drawer (`356x222`), or hidden.
 - `await cua.repinDock()` -> verifies `WDA_EXCLUDEFROMCAPTURE` and repins the floating mini-dock topmost if another unpinned window slipped above it.
 - `await cua.setMouseYield(true | false)` -> enables or disables automatic pause when physical user mouse movement is detected (`person_moved_the_pointer`).
 
